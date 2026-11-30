@@ -66,6 +66,7 @@ Les routes suivantes sont la surface métier actuellement montée par
 | POST | `/v1/shops` | Créer une boutique |
 | GET | `/v1/shops/mine` | Lister les boutiques du vendeur connecté |
 | GET | `/v1/shops/{shop_id}` | Lire une boutique publique |
+| PATCH | `/v1/shops/{shop_id}` | Modifier les informations d’une boutique propriétaire |
 | POST | `/v1/catalog/shops/{shop_id}/products` | Créer un produit |
 | GET | `/v1/catalog/products` | Catalogue publié, recherche et catégorie |
 | GET | `/v1/catalog/categories` | Codes de catégories recommandés pour l’affichage |

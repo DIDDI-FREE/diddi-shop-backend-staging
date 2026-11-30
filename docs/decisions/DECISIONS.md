@@ -968,3 +968,15 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : contrats API, catalogue, checkout, finance, webhooks et adaptateurs
   DiddiPay/DiddiSend/DiddiRewards ; contrat externe à appliquer dans leurs
   dépôts respectifs.
+
+### D-076 — Modification des informations d’une boutique
+- Date : 2026-11-30
+- Phase / sous-lot : S25-B
+- Décision : ajouter `PATCH /v1/shops/{shop_id}` pour le propriétaire, avec
+  mise à jour partielle du nom, de l’adresse de retrait et des coordonnées.
+- Pourquoi : le vendeur doit pouvoir corriger ses informations sans recréer la
+  boutique ni modifier son identifiant ou son statut.
+- Alternatives écartées : recréation de boutique, route publique ou modification
+  du statut dans cette même route.
+- Source : Utilisateur.
+- Impact : module Shops, OpenAPI, frontend vendeur et documentation.

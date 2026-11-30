@@ -103,6 +103,17 @@ valeurs existantes.
   `pickup_latitude`, `pickup_longitude`, `status`.
 - Erreur : `NOT_FOUND` si la boutique n’existe pas.
 
+### `PATCH /v1/shops/{shop_id}`
+
+- Auth : `JWT vendeur` propriétaire de `shop_id`.
+- Corps : au moins un champ parmi `name`, `pickup_address`,
+  `pickup_latitude` et `pickup_longitude`.
+- `name` : 1 à 160 caractères ; `pickup_address` : 1 à 500 caractères.
+- Latitude : `-90` à `90` ; longitude : `-180` à `180`.
+- Réponse : `ShopResponse`, avec le statut et l’identifiant inchangés.
+- Erreurs : `VALIDATION_ERROR`, `UNAUTHENTICATED`, `CONFLICT` si la boutique
+  n’appartient pas au vendeur, `NOT_FOUND` si elle n’existe pas.
+
 ## Catalogue et médias
 
 ### `GET /v1/catalog/categories`

@@ -85,6 +85,7 @@ techniques FastAPI et le portail MkDocs est servi séparément.
 | POST | `/v1/shops` | `ShopResponse` |
 | GET | `/v1/shops/mine` | `ShopListResponse` |
 | GET | `/v1/shops/{shop_id}` | `ShopResponse` |
+| PATCH | `/v1/shops/{shop_id}` | `ShopResponse` |
 
 ### Catalogue, médias et panier
 

@@ -668,3 +668,10 @@ DiddiSend et DiddiRewards sont documentés dans
   Rewards avec valeurs fractionnaires simulées ; vérifier les entiers XOF.
 - Vérifier côté DiddiPay, DiddiSend et DiddiRewards que leurs propres soldes,
   payouts et PaymentIntents appliquent la même politique.
+
+## S25-B — modification des boutiques
+
+Ajout de `PATCH /v1/shops/{shop_id}` pour permettre au propriétaire de
+modifier le nom, l’adresse de retrait et les coordonnées géographiques d’une
+boutique. La route valide les limites de longueur et de latitude/longitude,
+refuse une requête vide et protège l’accès par vérification du propriétaire.

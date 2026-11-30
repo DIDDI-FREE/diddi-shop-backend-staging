@@ -7,6 +7,7 @@ def test_openapi_declares_frontend_response_schemas():
     expected = {
         ("GET", "/v1/shops/{shop_id}"): "ShopResponse",
         ("GET", "/v1/shops/mine"): "ShopListResponse",
+        ("PATCH", "/v1/shops/{shop_id}"): "ShopResponse",
         ("GET", "/v1/catalog/categories"): "CategoryListResponse",
         ("GET", "/v1/catalog/products"): "ProductListResponse",
         ("GET", "/v1/catalog/products/{product_id}"): "ProductResponse",

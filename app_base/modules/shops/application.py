@@ -38,3 +38,11 @@ class ShopService:
         shop.status = status
         await self.repository.save(shop)
         return shop
+
+    async def update(self, shop_id: str, owner_id: str, **changes: object) -> Shop:
+        shop = await self.get_owned(shop_id, owner_id)
+        for field_name, value in changes.items():
+            if value is not None:
+                setattr(shop, field_name, value)
+        await self.repository.save(shop)
+        return shop
