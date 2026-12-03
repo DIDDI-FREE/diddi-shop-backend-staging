@@ -3,8 +3,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app_base.core.business_repositories import SqlCartRepository, SqlProductRepository
 from app_base.core.platform_models import Base
-from app_base.modules.cart.domain import CartLine
-from app_base.modules.catalog.domain import Product, ProductStatus
+from app_base.modules.cart.domain.entities import CartLine
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
 
 
 @pytest.mark.asyncio

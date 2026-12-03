@@ -2,9 +2,9 @@ import pytest
 from pydantic import ValidationError
 
 from app_base.core.errors import ConflictError
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
-from app_base.modules.shops.presentation import UpdateShopRequest
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
+from app_base.modules.shops.presentation.schemas import UpdateShopRequest
 
 
 @pytest.mark.anyio

@@ -26,19 +26,19 @@ from app_base.core.errors import DiddiShopError
 from app_base.core.platform_models import Base
 from app_base.main import handle_domain_error, handle_http_error
 from app_base.modules.checkout.application.checkout_service import CheckoutApplicationService
-from app_base.modules.checkout.domain import Checkout, CheckoutStatus
-from app_base.modules.checkout.router import router as checkout_router
-from app_base.modules.delivery.application import DeliveryService
-from app_base.modules.delivery.domain import DeliveryProjection, DeliveryStatus
-from app_base.modules.delivery.router import router as delivery_router
+from app_base.modules.checkout.domain.entities import Checkout, CheckoutStatus
+from app_base.modules.checkout.presentation.router import router as checkout_router
+from app_base.modules.delivery.application.use_cases import DeliveryService
+from app_base.modules.delivery.domain.entities import DeliveryProjection, DeliveryStatus
+from app_base.modules.delivery.presentation.router import router as delivery_router
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.presentation.router import router as order_router
-from app_base.modules.rewards.application import RewardsService
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.domain import Shop, ShopStatus
-from app_base.modules.shops.router import router as shop_router
-from app_base.modules.webhooks import router as webhook_router
+from app_base.modules.rewards.application.use_cases import RewardsService
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.domain.entities import Shop, ShopStatus
+from app_base.modules.shops.presentation.router import router as shop_router
+from app_base.modules.webhooks.presentation.router import router as webhook_router
 from app_base.shared_kernel.contracts.rewards import CampaignSnapshot, RewardReservation
 
 SECRET = "synthetic-local-webhook-secret"

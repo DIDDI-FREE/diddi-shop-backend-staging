@@ -2,7 +2,7 @@ import json
 
 from redis.asyncio import Redis
 
-from app_base.core.outbox import OutboxMessage
+from app_base.shared_kernel.events.outbox import OutboxMessage
 
 
 class RedisAdapter:

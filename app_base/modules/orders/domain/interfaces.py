@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from app_base.core.outbox import OutboxMessage
+from app_base.shared_kernel.events.outbox import OutboxMessage
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
 
 

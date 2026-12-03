@@ -18,7 +18,7 @@ DiddiShop l’implémente dans :
 - `app_base/core/lifespan.py` : création du registre d’adaptateurs ;
 - `app_base/core/integration_registry.py` : composition unique des clients ;
 - `app_base/core/deps.py` : injection des services dans les routes ;
-- `app_base/modules/*/domain_interfaces.py` : ports consommés par les cas d’usage.
+- `app_base/modules/*/application/ports.py` : ports consommés par les cas d’usage.
 
 ## Flux principal d’une commande
 

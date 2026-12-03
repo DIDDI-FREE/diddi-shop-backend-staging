@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from app_base.core.outbox import OutboxMessage, append_outbox, new_outbox_message
-from app_base.modules.checkout.domain_interfaces import (
+from app_base.shared_kernel.events.outbox import OutboxMessage, append_outbox, new_outbox_message
+from app_base.modules.checkout.application.ports import (
     CheckoutPaymentPort,
     CheckoutPricingPort,
     CheckoutRewardsPort,

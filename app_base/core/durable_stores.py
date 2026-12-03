@@ -6,9 +6,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app_base.core.idempotency import IdempotencyRecord
-from app_base.core.outbox import OutboxMessage
+from app_base.shared_kernel.events.outbox import OutboxMessage
 from app_base.core.platform_models import IdempotencyRecordModel, InboxEventModel, OutboxEventModel
-from app_base.shared_kernel.contracts.events import ExternalEvent
+from app_base.shared_kernel.events.contracts import ExternalEvent
 
 
 class SqlOutboxStore:
