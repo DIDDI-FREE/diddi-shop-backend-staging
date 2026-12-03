@@ -980,3 +980,21 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   du statut dans cette même route.
 - Source : Utilisateur.
 - Impact : module Shops, OpenAPI, frontend vendeur et documentation.
+
+### D-083 — Arborescence alignée sur le squelette de service
+- Date : 2026-12-03
+- Phase / sous-lot : suite du ticket coord 235 (étape 6 de ADOPTING.md)
+- Décision : chaque module suit `domain/entities.py`, `application/{ports,use_cases}.py`,
+  `infra/repositories.py`, `presentation/{router,schemas}.py` ; `finance` et `webhooks`
+  deviennent des modules ; `core/observability` devient un package ;
+  `shared_kernel/contracts/events.py` devient `shared_kernel/events/contracts.py` ;
+  `core/outbox.py` devient `shared_kernel/events/outbox.py` ; `workers/outbox_worker.py`
+  devient `workers/outbox_publisher.py`. Déplacements purs, sans changement de comportement.
+- Pourquoi : suivre le squelette au maximum ; le garde-fou ne voyait pas les fichiers à plat.
+- Alternatives écartées : mettre l'outbox pur dans `shared_kernel/infra/events/` (la couche
+  application l'importe, ce qui créerait des violations) ; copier tout le squelette
+  (observabilité, erreurs, idempotence) en même temps (changement de comportement,
+  ticket séparé).
+- Source : Utilisateur (« suivre l'exemple du squelette au maximum »).
+- Impact : tous les imports. OpenAPI identique, 261 tests, baseline ruff de 13 à 4 erreurs,
+  baseline architecture de 1 à 2 lignes (observability lit la corrélation).
