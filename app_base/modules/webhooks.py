@@ -184,6 +184,12 @@ async def diddisend_webhook(request: Request):
     await delivery_service.apply_event(event.aggregate_id, event.event_type, event.payload)
     if event.event_type in {"delivery.failed", "delivery.returned"}:
         await request.app.state.finance_service.handle_delivery_failure(event.aggregate_id, event.event_type)
+    elif event.event_type in {"delivery.cancelled", "delivery.no_courier_found"}:
+        # No courier will ever come: cancel the order, give the stock back and
+        # refund the buyer. The DiddiSend delivery is already closed.
+        await request.app.state.finance_service.cancel_after_delivery_closed(
+            event.aggregate_id, event.event_type.removeprefix("delivery.")
+        )
     result_hash = InMemoryProcessedEvents.hash_payload(event.payload)
     await inbox.mark("diddishop-diddisend", event, result_hash)
     return {"status": "processed"}

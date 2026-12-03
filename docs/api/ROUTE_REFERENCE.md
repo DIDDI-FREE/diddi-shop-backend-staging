@@ -616,7 +616,9 @@ Ces routes sont des sondes internes et ne doivent pas être exposées au fronten
 - Déduplication : inbox `diddishop-diddisend` par `event_id`.
 - Événements : `delivery.created`, `delivery.assigned`,
   `delivery.picked_up`, `delivery.in_transit`, `delivery.delivered`,
-  `delivery.failed`, `delivery.returned`.
+  `delivery.failed`, `delivery.returned`, `delivery.cancelled`,
+  `delivery.no_courier_found`. Les deux derniers annulent la commande, rendent
+  le stock et demandent le remboursement (ticket 247).
 
 ## Contrats non HTTP
 

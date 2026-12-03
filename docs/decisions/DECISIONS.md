@@ -980,3 +980,19 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   du statut dans cette même route.
 - Source : Utilisateur.
 - Impact : module Shops, OpenAPI, frontend vendeur et documentation.
+
+### D-077 — Code de livraison et livraisons sans coursier (ticket coord 247)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 247
+- Décision : stocker `pins.delivery_pin` de la réponse de création DiddiSend
+  comme `dropoff_code` (conservé par les événements suivants), le montrer à
+  l'acheteur et aux opérateurs seulement, et traiter `delivery.cancelled` et
+  `delivery.no_courier_found` en annulant la commande, rendant le stock et
+  demandant le remboursement, sans rappeler l'annulation DiddiSend.
+- Pourquoi : sans PIN aucune commande ne peut atteindre DELIVERED ; sans cette
+  gestion une commande payée restait bloquée en READY_FOR_PICKUP.
+- Alternatives écartées : régénérer le PIN à la demande ; afficher le code au
+  vendeur ; laisser l'opérateur annuler à la main.
+- Source : Agent (à valider) ; ticket 247.
+- Impact : delivery, finance, webhooks, contrat DiddiSend. Le PIN de retrait
+  (`pickup_pin`) n'est pas conservé : à traiter si DiddiSend l'exige.

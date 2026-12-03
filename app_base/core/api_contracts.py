@@ -249,7 +249,7 @@ class DeliveryPositionResponse(BaseModel):
 class DeliveryResponse(BaseModel):
     id: str | None
     order_id: str
-    status: Literal["not_requested", "requested", "assigned", "picked_up", "in_transit", "delivered", "failed", "returned"]
+    status: Literal["not_requested", "requested", "assigned", "picked_up", "in_transit", "delivered", "failed", "returned", "cancelled", "no_courier_found"]
     proof_ref: str | None = None
     tracking: dict[str, Any] | None = None
     courier: CourierResponse | None = None
