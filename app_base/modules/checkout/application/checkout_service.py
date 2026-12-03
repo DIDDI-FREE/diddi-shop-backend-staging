@@ -38,6 +38,10 @@ class DeliveryQuotePort:
 
 
 class PaymentIntentPort:
+    async def cancel_unpaid(self, payment_intent_id: str, idempotency_key: str) -> str:
+        """Cancel an unpaid intent: `cancelled`, `failed`, `gone`, `paid` or `busy`."""
+        raise NotImplementedError
+
     async def create(self, checkout_id: str, amount_minor: int, idempotency_key: str) -> dict:
         raise NotImplementedError
 
@@ -353,8 +357,13 @@ class CheckoutApplicationService:
     async def apply_payment_event(self, checkout_id: str, event_type: str, payload: dict) -> Checkout:
         checkout = await self.get(checkout_id)
         if event_type == "payment.succeeded":
+            if await self._orders_all_cancelled(checkout):
+                # Late payment on a cancelled checkout: the orders refund it, the checkout stays failed.
+                checkout.payment = {**(checkout.payment or {}), "late_payment": True}
+                await self.checkouts.save(checkout)
+                return checkout
             checkout.status = CheckoutStatus.PAYMENT_SUCCEEDED
-        elif event_type == "payment.failed":
+        elif event_type in {"payment.failed", "payment.cancelled"}:
             checkout.status = CheckoutStatus.PAYMENT_FAILED
             await self._restore_stock_of_cancelled_orders(checkout)
         else:
@@ -363,6 +372,12 @@ class CheckoutApplicationService:
         checkout.payment_intent_id = payload.get("payment_intent_id", checkout.payment_intent_id)
         await self.checkouts.save(checkout)
         return checkout
+
+    async def _orders_all_cancelled(self, checkout: Checkout) -> bool:
+        orders = [await self.orders.get(order_id) for order_id in checkout.order_ids]
+        return bool(orders) and all(
+            order is not None and order.fulfillment_status == FulfillmentStatus.CANCELLED for order in orders
+        )
 
     async def _restore_stock_of_cancelled_orders(self, checkout: Checkout) -> None:
         """Give the reserved stock back once a failed payment cancelled the orders.

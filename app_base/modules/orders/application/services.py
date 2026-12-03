@@ -42,6 +42,13 @@ class OrderService:
 
     async def apply_payment_event(self, order_id: str, event_type: str, payload: dict) -> Order:
         order = await self.get(order_id)
+        if event_type == "payment.succeeded" and order.fulfillment_status == FulfillmentStatus.CANCELLED:
+            # The payment arrived after the order was cancelled (expiry, failure): DiddiPay holds
+            # money for an order that no longer exists. Ask for the refund; the refund sweep sends it.
+            if order.payment_status not in {PaymentStatus.REFUNDED, PaymentStatus.REFUND_PENDING}:
+                order.payment_status = PaymentStatus.REFUND_PENDING
+                await self.repository.save(order)
+            return order
         if event_type == "payment.succeeded":
             order.payment_status = PaymentStatus.HELD
             if order.fulfillment_status == FulfillmentStatus.PAYMENT_PENDING:
@@ -49,11 +56,11 @@ class OrderService:
                 return await self._transition(order, FulfillmentStatus.TO_CONFIRM, "payment.succeeded", "diddipay")
             await self.repository.save(order)
             return order
-        if event_type == "payment.failed":
+        if event_type in {"payment.failed", "payment.cancelled"}:
             order.payment_status = PaymentStatus.PENDING
             await self._release_reward(order)
             if order.fulfillment_status == FulfillmentStatus.PAYMENT_PENDING:
-                return await self._transition(order, FulfillmentStatus.CANCELLED, "payment.failed", "diddipay")
+                return await self._transition(order, FulfillmentStatus.CANCELLED, event_type, "diddipay")
         if event_type == "payment.refunded":
             order.payment_status = PaymentStatus.PARTIALLY_REFUNDED if payload.get("partial") else PaymentStatus.REFUNDED
             await self._correct_reward(order, payload)

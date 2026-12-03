@@ -114,3 +114,22 @@ Le frontend peut quand même afficher « Réessayer » :
 
 Aucun changement backend n'est nécessaire (ticket 245).
 
+## Commande jamais payée : expiration
+
+Une commande `PAYMENT_PENDING` plus ancienne que `UNPAID_ORDER_EXPIRY_MINUTES` (défaut 30,
+`0` = jamais) est annulée par une boucle de fond (toutes les `EXPIRY_SWEEP_INTERVAL_SECONDS`,
+défaut 60, `0` coupe les boucles d'expiration) :
+
+1. DiddiShop demande à DiddiPay d'annuler l'intent (`POST /payment-intents/{id}/cancel`) ;
+2. si DiddiPay accepte (ou ne connaît plus l'intent, ou l'intent est déjà `failed`/`cancelled`),
+   les commandes sont annulées, le stock est rendu, la réservation Rewards est libérée et le
+   checkout passe à `payment_failed` ;
+3. si le client est en train de valider (`busy`), rien n'est fait, le prochain passage réessaie ;
+4. si l'intent est en fait payé (callback manqué), la commande est confirmée comme par un
+   `payment.succeeded`.
+
+L'événement `payment.cancelled` de DiddiPay a le même effet qu'un `payment.failed`.
+Un paiement qui aboutit après l'annulation (`payment.succeeded` sur une commande `CANCELLED`)
+n'est jamais retenu : la commande passe à `REFUND_PENDING` et la boucle de remboursement
+rembourse le client ; le checkout reste `payment_failed`.
+
