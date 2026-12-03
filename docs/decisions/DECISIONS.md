@@ -980,3 +980,17 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   du statut dans cette même route.
 - Source : Utilisateur.
 - Impact : module Shops, OpenAPI, frontend vendeur et documentation.
+
+### D-084 — Fin des remboursements par relecture de DiddiPay (ticket coord 253)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 253
+- Décision : lire le statut de la réponse de remboursement ; sinon une boucle de fond
+  (60 s, `REFUND_RECONCILIATION_INTERVAL_SECONDS`, 0 = off) relit `refunded_amount` de
+  l'intent DiddiPay et règle la commande (REFUNDED ou PARTIALLY_REFUNDED) et la
+  réclamation liée. Un remboursement jamais demandé est redemandé (même clé).
+- Pourquoi : DiddiPay n'envoie pas `payment.refunded` aux modules ; Shop l'attendait.
+- Alternatives écartées : attendre le callback (ticket 278 envoyé, non bloquant) ;
+  mise à jour à la lecture d'une commande (GET qui écrit, dépend de DiddiPay).
+- Source : Agent (à valider) ; ticket 253.
+- Impact : finance, orders (liste par statut de paiement), adaptateur DiddiPay, lifespan.
+  Premier travail de fond lancé par l'API : à surveiller au déploiement.

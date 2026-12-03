@@ -94,6 +94,11 @@ class DiddiPayAdapter(ServiceAdapter):
             payload["refund_id"] = payload["id"]
         return payload
 
+    async def get_payment_intent(self, payment_intent_id: str) -> dict:
+        response = await self.request("GET", f"/payment-intents/{payment_intent_id}")
+        response.raise_for_status()
+        return normalize_money_fields(response.json(), "refunded_amount")
+
     async def cancel_payment_intent(self, payment_intent_id: str, idempotency_key: str) -> dict:
         response = await self.request(
             "POST",

@@ -1,7 +1,7 @@
 from typing import Protocol
 
 from app_base.core.outbox import OutboxMessage
-from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
+from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 
 
 class OrderRepository(Protocol):
@@ -9,6 +9,7 @@ class OrderRepository(Protocol):
     async def get(self, order_id: str) -> Order | None: ...
     async def save(self, order: Order) -> None: ...
     async def list_for_shop(self, shop_id: str) -> list[Order]: ...
+    async def list_by_payment_status(self, status: PaymentStatus, limit: int) -> list[Order]: ...
 
 
 class OrderEventPublisher(Protocol):

@@ -156,6 +156,8 @@ class Settings(BaseSettings):
     diddisend_webhook_secret: str = ""
     order_seller_confirmation_hours: int = 24
     claim_window_hours: int = 72
+    # 0 turns the refund read-back loop off (ticket 253).
+    refund_reconciliation_interval_seconds: int = 60
     seller_release_delay_hours: int = 72
     seller_release_enabled: bool = False
     seller_commission_bps: int = 1000
