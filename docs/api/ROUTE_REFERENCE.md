@@ -39,6 +39,11 @@ Codes : `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404),
 `NOT_CONFIGURED` (503), `RATE_LIMITED` (429) et `HTTP_ERROR` pour les autres
 erreurs HTTP. Les réponses de validation peuvent aussi contenir `details`.
 
+Règles de statut (ticket 250) : agir sur la boutique ou le produit d'un autre
+vendeur donne `403 FORBIDDEN` ; un produit inconnu dans le panier, ou une ligne
+de panier absente, donne `404 NOT_FOUND` ; un produit existant mais non publié
+reste `409 CONFLICT`.
+
 ### Montants
 
 Tous les montants sont des entiers et portent `currency: "XOF"`. Dans le code
@@ -148,15 +153,19 @@ valeurs existantes.
 ### `GET /v1/catalog/products`
 
 - Auth : aucune.
-- Query optionnelle : `category`, `search` (maximum 120 caractères).
-- Réponse : `{ "items": [ProductResponse] }` avec produits publiés.
+- Query optionnelle : `category`, `search` (maximum 120 caractères), `limit`
+  (1 à 100, défaut 100) et `cursor` (opaque, issu de `next_cursor`).
+- Réponse : `{ "items": [ProductResponse], "next_cursor": string | null }` avec
+  produits publiés, triés par `id`. `next_cursor` est `null` à la dernière page ;
+  un `cursor` invalide donne `422`.
 
 ### `GET /v1/catalog/shops/{shop_id}/products`
 
 - Auth : aucune.
-- Query optionnelle : `category`, `search` (maximum 120 caractères).
-- Réponse : `{ "items": [ProductResponse] }` avec produits publiés de la
-  boutique.
+- Query optionnelle : `category`, `search` (maximum 120 caractères), `limit`
+  et `cursor` comme ci-dessus.
+- Réponse : `{ "items": [ProductResponse], "next_cursor": string | null }` avec
+  produits publiés de la boutique.
 
 ### `GET /v1/catalog/my-products`
 
@@ -166,7 +175,10 @@ valeurs existantes.
 
 ### `GET /v1/catalog/products/{product_id}`
 
-- Auth : aucune.
+- Auth : aucune pour un produit publié. Un produit `draft` n'est lisible que par
+  le propriétaire de la boutique et les opérateurs ; pour tout autre appelant
+  (y compris anonyme) la réponse est `404 NOT_FOUND`. Même règle pour
+  `GET .../photos`.
 - Réponse : `ProductResponse`.
 
 ### `PATCH /v1/catalog/products/{product_id}`
@@ -480,7 +492,8 @@ pas recalculées par DiddiShop.
 - Interdit après `PICKED_UP`, `IN_TRANSIT` ou `DELIVERED`.
 - Effets : annulation, restauration du stock, annulation DiddiSend si possible,
   refund DiddiPay idempotent.
-- Réponse : `OrderResponse`.
+- Réponse : `OrderResponse`. Annuler une commande déjà `CANCELLED` est
+  idempotent : `200` avec l'état actuel, pas de `409` ni de nouveau remboursement.
 - Erreurs stables : `DELIVERY_ALREADY_PICKED_UP` après enlèvement, et
   `ORDER_NOT_CANCELLABLE` après transit/livraison. Une annulation acceptée
   expose `payment_status=REFUND_PENDING` jusqu’à confirmation DiddiPay.
