@@ -8,7 +8,7 @@ from app_base.core.outbox import OutboxMessage, append_outbox, new_outbox_messag
 from app_base.modules.cart.domain import CartRepository
 from app_base.modules.catalog.domain import ProductRepository
 from app_base.modules.checkout.domain import Checkout, CheckoutRepository, CheckoutStatus
-from app_base.modules.orders.domain.entities import Order
+from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
 from app_base.modules.orders.domain.interfaces import OrderRepository
 from app_base.modules.rewards.application import RewardsService
 from app_base.modules.shops.domain import ShopRepository
@@ -356,12 +356,29 @@ class CheckoutApplicationService:
             checkout.status = CheckoutStatus.PAYMENT_SUCCEEDED
         elif event_type == "payment.failed":
             checkout.status = CheckoutStatus.PAYMENT_FAILED
+            await self._restore_stock_of_cancelled_orders(checkout)
         else:
             return checkout
         checkout.payment = {**(checkout.payment or {}), **payload, "status": checkout.status.value}
         checkout.payment_intent_id = payload.get("payment_intent_id", checkout.payment_intent_id)
         await self.checkouts.save(checkout)
         return checkout
+
+    async def _restore_stock_of_cancelled_orders(self, checkout: Checkout) -> None:
+        """Give the reserved stock back once a failed payment cancelled the orders.
+
+        The stock key is per order and product, so a replayed callback is a no-op.
+        """
+        for order_id in checkout.order_ids:
+            order = await self.orders.get(order_id)
+            if order is None or order.fulfillment_status != FulfillmentStatus.CANCELLED:
+                continue
+            for line in order.metadata.get("lines", []):
+                await self.products.apply_stock(
+                    line["product_id"],
+                    line["quantity"],
+                    f"payment-failed:{order.id}:product:{line['product_id']}",
+                )
 
     async def retry_payment(
         self, checkout_id: str, idempotency_key: str, return_options: dict | None = None,
@@ -371,6 +388,12 @@ class CheckoutApplicationService:
             raise ConflictError("only a failed checkout can retry payment")
         if checkout.payment_idempotency_key == idempotency_key:
             raise ConflictError("payment retry requires a new Idempotency-Key")
+        for order_id in checkout.order_ids:
+            order = await self.orders.get(order_id)
+            if order is not None and order.fulfillment_status == FulfillmentStatus.CANCELLED:
+                # The failed payment cancelled the order and returned its stock:
+                # a new payment cannot revive it. The buyer starts a new checkout.
+                raise ConflictError("the order was cancelled after the payment failed; create a new checkout")
         customer_phone = await self._customer_phone_for_retry(checkout)
         previous_payment = checkout.payment or {}
         historical_returns = []

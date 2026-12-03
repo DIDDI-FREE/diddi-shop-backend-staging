@@ -994,3 +994,17 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Agent (à valider) ; ticket 253.
 - Impact : finance, orders (liste par statut de paiement), adaptateur DiddiPay, lifespan.
   Premier travail de fond lancé par l'API : à surveiller au déploiement.
+
+### D-079 — Échec de paiement : stock rendu, retry refusé sur commande annulée (ticket coord 245)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 245
+- Décision : sur `payment.failed`, le stock des commandes annulées est rendu
+  (clé idempotente par commande et produit). `POST /v1/checkouts/{id}/retry`
+  répond 409 si une commande du checkout est `CANCELLED`.
+- Pourquoi : le stock restait bloqué, et un retry ouvrait un paiement sur une
+  commande annulée (un paiement réussi aurait bloqué l'argent).
+- Alternatives écartées : ressusciter la commande (CANCELLED est terminal, le
+  stock peut manquer, la réservation Rewards est déjà libérée).
+- Source : Agent (à valider) ; ticket 245. Réversible.
+- Impact : checkout, commandes, stock. Les anciens checkouts dont la commande
+  est restée `PAYMENT_PENDING` gardent le retry.

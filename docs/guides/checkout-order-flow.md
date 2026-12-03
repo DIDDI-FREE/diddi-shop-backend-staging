@@ -95,3 +95,22 @@ Les événements DiddiPay et DiddiSend sont reçus par webhook signé, dédupliq
 par l’inbox puis appliqués à la commande. L’ordre d’arrivée d’un événement
 externe ne doit pas autoriser une transition illégale ; dans ce cas, l’état est
 mis en attente/réconciliation et l’incident est audité.
+
+## Paiement échoué : bouton « Réessayer » côté frontend
+
+Quand le paiement échoue, DiddiShop annule la commande et rend le stock
+(`payment_failed`). `POST /v1/checkouts/{id}/retry` répond alors `409` : il ne
+sert plus que pour d'anciens checkouts dont la commande est restée en attente.
+
+Le frontend peut quand même afficher « Réessayer » :
+
+1. garder en mémoire l'adresse, le destinataire, le téléphone et le moyen de
+   paiement saisis ;
+2. au clic, revenir à l'écran de choix du moyen de paiement, champs préremplis ;
+3. à la validation, appeler `POST /v1/checkouts` avec une **nouvelle**
+   `Idempotency-Key`. Le panier n'est pas vidé par un checkout échoué : le stock
+   est réservé de nouveau (409 si le produit n'est plus disponible) et la
+   remise Rewards est recalculée.
+
+Aucun changement backend n'est nécessaire (ticket 245).
+
