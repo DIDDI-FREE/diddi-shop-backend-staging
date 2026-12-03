@@ -980,3 +980,17 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   du statut dans cette même route.
 - Source : Utilisateur.
 - Impact : module Shops, OpenAPI, frontend vendeur et documentation.
+
+### D-080 — Erreurs amont normalisées et X-Request-ID sur toute réponse (ticket coord 244)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 244
+- Décision : un handler global convertit `httpx.HTTPStatusError` en JSON
+  (404 et 409 amont conservés, autres erreurs en 502 `UPSTREAM_ERROR`, sans
+  corps amont). Le middleware de corrélation répond lui-même aux erreurs
+  inattendues en JSON 500 `INTERNAL_ERROR` avec `X-Request-ID`.
+- Pourquoi : un 4xx de DiddiFiles ou DiddiSend devenait un 500 texte sans
+  identifiant de requête (règle d'architecture 8).
+- Alternatives écartées : try/except dans chaque adaptateur ; propager le 4xx
+  amont tel quel au client.
+- Source : Agent (à valider) ; ticket 244.
+- Impact : `main.py`, `core/middleware.py`, tous les adaptateurs HTTP.

@@ -39,6 +39,13 @@ Codes : `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404),
 `NOT_CONFIGURED` (503), `RATE_LIMITED` (429) et `HTTP_ERROR` pour les autres
 erreurs HTTP. Les réponses de validation peuvent aussi contenir `details`.
 
+Quand un autre service (DiddiFiles, DiddiSend, DiddiPay...) répond par une erreur
+HTTP, DiddiShop ne transmet pas son corps : `404` et `409` amont restent
+`NOT_FOUND` et `CONFLICT` ; toute autre erreur amont devient `502
+UPSTREAM_ERROR`, avec `details.upstream_status`. Une erreur inattendue renvoie
+`500 INTERNAL_ERROR` en JSON. Toutes les réponses, erreurs comprises, portent
+`X-Request-ID` (ticket 244).
+
 ### Montants
 
 Tous les montants sont des entiers et portent `currency: "XOF"`. Dans le code
