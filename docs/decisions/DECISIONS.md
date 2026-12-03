@@ -1022,3 +1022,16 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   tardif sur commande annulée) ; rouvrir la commande annulée ; délai codé en dur.
 - Source : Agent (à valider) ; délai de 30 min proposé, non confirmé.
 - Impact : orders, checkout (service d'expiration), adaptateur DiddiPay, lifespan, workers.
+
+### D-086 — Expiration de la confirmation vendeur (travail de fond A)
+- Date : 2026-12-03
+- Phase / sous-lot : travail de fond manquant, lot A (plan P5 : « expiration confirmation vendeur à 24 h »)
+- Décision : la boucle d'expiration (60 s) appelle `expire_overdue_seller_confirmations` : toute
+  commande `TO_CONFIRM` dont `seller_confirmation_deadline` est passée est annulée
+  (`seller_unresponsive`, acteur `system`), stock rendu, remboursement demandé.
+- Pourquoi : `expire_seller_confirmation` existait mais personne ne l'appelait : l'argent de
+  l'acheteur et le stock restaient bloqués.
+- Alternatives écartées : délai décompté depuis le paiement (le champ existant part de la
+  création, au plus 30 min d'écart avec l'expiration des impayés) ; laisser le support annuler.
+- Source : Plan (24 h) ; Agent (à valider) pour le mécanisme.
+- Impact : finance, lifespan. Pas de nouveau réglage : `EXPIRY_SWEEP_INTERVAL_SECONDS` (0 coupe).

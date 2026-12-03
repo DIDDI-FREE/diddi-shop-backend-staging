@@ -158,6 +158,10 @@ async def lifespan(app: FastAPI):
             if settings.refund_reconciliation_interval_seconds > 0:
                 background.append(asyncio.create_task(run_refund_reconciliation(
                     app.state.finance_service, settings.refund_reconciliation_interval_seconds)))
+            if settings.expiry_sweep_interval_seconds > 0:
+                background.append(asyncio.create_task(run_periodically(
+                    "expire-seller-confirmations", app.state.finance_service.expire_overdue_seller_confirmations,
+                    settings.expiry_sweep_interval_seconds)))
             if settings.expiry_sweep_interval_seconds > 0 and settings.unpaid_order_expiry_minutes > 0:
                 expiry = UnpaidOrderExpiryService(
                     app.state.order_repository, app.state.checkout_service, app.state.order_service,
