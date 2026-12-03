@@ -349,6 +349,9 @@ valeurs existantes.
 - Header obligatoire : `Idempotency-Key` ; il doit identifier cette tentative
   de paiement et ne doit pas être la clé de création initiale.
 - Précondition : checkout en `payment_failed`.
+- Refus `409 CONFLICT` si une commande du checkout est déjà `CANCELLED` : l'échec
+  du paiement l'a annulée et a rendu son stock ; l'acheteur crée un nouveau
+  checkout (ticket 245).
 - Effet : crée une nouvelle tentative DiddiPay pour le même montant XOF et
   passe temporairement le checkout à `payment_pending`, puis conserve le
   statut final renvoyé : `payment_pending`, `payment_failed` ou `payment_succeeded`.
