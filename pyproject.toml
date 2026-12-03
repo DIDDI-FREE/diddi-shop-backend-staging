@@ -35,4 +35,50 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
+# No `select` existed before: the ruff default is E4, E7, E9, F; pinned here (standard 9.17).
+select = ["E4", "E7", "E9", "F"]
+# Architecture guard (standard section 9, rule 9): banned imports, complexity, bare
+# except, print, commented-out code, unused imports.
+extend-select = ["TID251", "C901", "E722", "T20", "ERA001", "F401"]
 ignore = ["B008", "BLE001", "TRY203"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"sqlalchemy".msg = "Business code must not import the database (standard section 9). Use a port; the implementation lives in infra/."
+"redis".msg = "Business code must not import Redis (standard section 9). Use a port; the implementation lives in infra/."
+"httpx".msg = "Business code must not import an HTTP client (standard section 9). Use a port; the implementation lives in infra/."
+"requests".msg = "Business code must not import an HTTP client (standard section 9). Use a port; the implementation lives in infra/."
+"fastapi".msg = "Only presentation/, core/ and main.py may import the web framework (standard section 9)."
+
+[tool.ruff.lint.per-file-ignores]
+# Where banned imports belong (standard section 9, rule 9).
+"app_base/modules/*/infra/**" = ["TID251"]
+"app_base/modules/*/presentation/**" = ["TID251"]
+"app_base/shared_kernel/infra/**" = ["TID251"]
+"app_base/core/**" = ["TID251"]
+"app_base/integrations/**" = ["TID251"]
+"app_base/workers/**" = ["TID251"]
+"app_base/main.py" = ["TID251"]
+# Not business code: tests, migrations and one-off scripts may use the libraries; scripts may print.
+"tests/**" = ["TID251"]
+"alembic/**" = ["TID251"]
+"scripts/**" = ["TID251", "T20"]
+# baseline (standard section 9) - remove the line when fixed
+"app_base/core/settings.py" = ["C901"]
+"app_base/modules/cart/router.py" = ["TID251"]
+"app_base/modules/catalog/router.py" = ["TID251"]
+"app_base/modules/checkout/return_router.py" = ["TID251"]
+"app_base/modules/checkout/router.py" = ["TID251"]
+"app_base/modules/claims/router.py" = ["TID251"]
+"app_base/modules/delivery/router.py" = ["TID251"]
+"app_base/modules/shops/router.py" = ["TID251"]
+"app_base/modules/webhooks.py" = ["TID251"]
+"app_base/modules/finance.py" = ["E402"]
+
+[tool.pytest.ini_options]
+markers = [
+    "unit: in-memory tests, no Postgres, Redis or network",
+    "integration: needs a real database or broker (SQLite in memory here)",
+]
