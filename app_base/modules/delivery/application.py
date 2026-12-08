@@ -76,11 +76,15 @@ class DeliveryService:
             payload,
         )
         delivery = response.get("delivery", response)
+        # DiddiSend returns the PINs once, in the creation response, to the
+        # creator only. The delivery PIN is the buyer's drop-off code.
+        pins = response.get("pins") or {}
         projection = DeliveryProjection(
             delivery["id"],
             order.id,
             DeliveryStatus.REQUESTED,
             eta_minutes=_optional_int(delivery.get("eta_minutes")),
+            dropoff_code=pins.get("delivery_pin"),
         )
         await self.repository.save(projection)
         order.delivery_id = projection.id
@@ -114,6 +118,8 @@ class DeliveryService:
             "delivery.delivered": DeliveryStatus.DELIVERED,
             "delivery.failed": DeliveryStatus.FAILED,
             "delivery.returned": DeliveryStatus.RETURNED,
+            "delivery.cancelled": DeliveryStatus.CANCELLED,
+            "delivery.no_courier_found": DeliveryStatus.NO_COURIER_FOUND,
         }.get(event_type)
         if target is None:
             raise ConflictError(f"unsupported delivery event {event_type}")
@@ -131,7 +137,10 @@ class DeliveryService:
                 "avatar_url": courier.get("avatar_url"),
                 "vehicle_type": courier.get("vehicle_type") or courier.get("vehicle"),
             }
-        delivery.dropoff_code = payload.get("dropoff_code") or payload.get("delivery_code")
+        # Later events never carry the PIN: keep the one stored at creation.
+        delivery.dropoff_code = (
+            payload.get("dropoff_code") or payload.get("delivery_code") or delivery.dropoff_code
+        )
         position = payload.get("position") or payload.get("courier_position")
         latitude = position.get("latitude", position.get("lat")) if position else None
         longitude = position.get("longitude", position.get("lng")) if position else None

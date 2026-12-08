@@ -45,7 +45,11 @@ class FinanceService:
         self.rewards = rewards
         self.claim_window_hours = claim_window_hours
 
-    async def cancel(self, order_id: str, reason: str) -> Order:
+    async def cancel_after_delivery_closed(self, order_id: str, reason: str) -> Order:
+        """Cancel an order whose DiddiSend delivery ended without a courier."""
+        return await self.cancel(order_id, reason, cancel_delivery=False)
+
+    async def cancel(self, order_id: str, reason: str, *, cancel_delivery: bool = True) -> Order:
         order = await self.orders.get(order_id)
         if order.fulfillment_status == FulfillmentStatus.CANCELLED:
             return order
@@ -62,7 +66,7 @@ class FinanceService:
         if self.products:
             for line in order.metadata.get("lines", []):
                 await self.products.apply_stock(line["product_id"], line["quantity"], f"cancel:{order.id}:product:{line['product_id']}")
-        if self.delivery and order.delivery_id:
+        if cancel_delivery and self.delivery and order.delivery_id:
             await self.delivery.cancel_delivery(order.delivery_id, f"shop:cancel-delivery:{order.id}:1")
         await self.orders.repository.save(order)
         payment_id = order.metadata.get("payment_intent_id", order.checkout_id)

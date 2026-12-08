@@ -10,6 +10,8 @@ class DeliveryStatus(StrEnum):
     DELIVERED = "delivered"
     FAILED = "failed"
     RETURNED = "returned"
+    CANCELLED = "cancelled"
+    NO_COURIER_FOUND = "no_courier_found"
 
 
 @dataclass
