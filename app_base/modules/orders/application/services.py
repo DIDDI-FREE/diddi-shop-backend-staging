@@ -3,14 +3,22 @@ from app_base.core.outbox import OutboxMessage, append_outbox, new_outbox_messag
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.domain.interfaces import OrderRepository
 from app_base.modules.rewards.application import RewardsService
+from app_base.modules.rewards.facts import RewardFactReporter
 from app_base.shared_kernel.money import ceil_xof
 
 
 class OrderService:
-    def __init__(self, repository: OrderRepository, outbox: list[OutboxMessage], rewards: RewardsService | None = None):
+    def __init__(
+        self,
+        repository: OrderRepository,
+        outbox: list[OutboxMessage],
+        rewards: RewardsService | None = None,
+        facts: RewardFactReporter | None = None,
+    ):
         self.repository = repository
         self.outbox = outbox
         self.rewards = rewards
+        self.facts = facts
 
     async def get(self, order_id: str) -> Order:
         order = await self.repository.get(order_id)
@@ -30,8 +38,13 @@ class OrderService:
 
     async def _transition(self, order: Order, target: FulfillmentStatus, reason: str, actor: str) -> Order:
         # Persist the mutated aggregate, not a fresh copy that loses payment/rewards.
+        unpaid = order.payment_status == PaymentStatus.PENDING
         history = order.transition(target, reason=reason, actor=actor)
+        if self.facts is not None and target == FulfillmentStatus.DELIVERED:
+            await self.facts.report_paid(order)  # marks the order, saved just below
         await self.repository.save(order)
+        if self.facts is not None and target == FulfillmentStatus.CANCELLED and unpaid:
+            await self.facts.report_cancelled(order)
         await append_outbox(self.outbox, new_outbox_message(
             event_type=f"order.{target.value.lower()}",
             aggregate_type="order",
@@ -42,6 +55,13 @@ class OrderService:
 
     async def apply_payment_event(self, order_id: str, event_type: str, payload: dict) -> Order:
         order = await self.get(order_id)
+        if event_type == "payment.succeeded" and order.fulfillment_status == FulfillmentStatus.CANCELLED:
+            # The payment arrived after the order was cancelled (expiry, failure): DiddiPay holds
+            # money for an order that no longer exists. Ask for the refund; the refund sweep sends it.
+            if order.payment_status not in {PaymentStatus.REFUNDED, PaymentStatus.REFUND_PENDING}:
+                order.payment_status = PaymentStatus.REFUND_PENDING
+                await self.repository.save(order)
+            return order
         if event_type == "payment.succeeded":
             order.payment_status = PaymentStatus.HELD
             if order.fulfillment_status == FulfillmentStatus.PAYMENT_PENDING:
@@ -49,14 +69,21 @@ class OrderService:
                 return await self._transition(order, FulfillmentStatus.TO_CONFIRM, "payment.succeeded", "diddipay")
             await self.repository.save(order)
             return order
-        if event_type == "payment.failed":
+        if event_type in {"payment.failed", "payment.cancelled"}:
             order.payment_status = PaymentStatus.PENDING
             await self._release_reward(order)
             if order.fulfillment_status == FulfillmentStatus.PAYMENT_PENDING:
-                return await self._transition(order, FulfillmentStatus.CANCELLED, "payment.failed", "diddipay")
+                return await self._transition(order, FulfillmentStatus.CANCELLED, event_type, "diddipay")
         if event_type == "payment.refunded":
             order.payment_status = PaymentStatus.PARTIALLY_REFUNDED if payload.get("partial") else PaymentStatus.REFUNDED
             await self._correct_reward(order, payload)
+            if self.facts is not None:
+                await self.facts.report_refunded(
+                    order,
+                    payload.get("amount_minor", order.total_minor),
+                    full=not payload.get("partial"),
+                    refund_id=payload.get("refund_id"),
+                )
         if event_type == "seller.release.completed":
             order.payment_status = PaymentStatus.RELEASED
         await self.repository.save(order)

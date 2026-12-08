@@ -23,7 +23,13 @@ def get_app_settings() -> Settings:
 
 def get_order_service(request: Request) -> OrderService:
     repository: OrderRepository = request.app.state.order_repository
-    return OrderService(repository=repository, outbox=request.app.state.outbox)
+    state = request.app.state
+    return OrderService(
+        repository=repository,
+        outbox=state.outbox,
+        rewards=getattr(state, "rewards_service", None),
+        facts=getattr(state, "reward_facts", None),
+    )
 
 
 def get_integrations(request: Request):

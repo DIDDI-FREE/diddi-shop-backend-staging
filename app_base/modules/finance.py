@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from app_base.core.errors import (
 from app_base.modules.claims.domain import Claim, ClaimDecision, ClaimStatus
 
 SUPPORTED_REFUND_METHODS = {"wave", "mtn_momo", "orange_money"}
+logger = logging.getLogger("diddi_shop.finance")
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.rewards.application import RewardsService
 from app_base.shared_kernel.money import ceil_xof, floor_available_xof
@@ -21,6 +23,9 @@ class FinancialPort:
         raise NotImplementedError
 
     async def release(self, order_id: str, amount_minor: int, idempotency_key: str) -> None:
+        raise NotImplementedError
+
+    async def get_payment_intent(self, payment_intent_id: str) -> dict:
         raise NotImplementedError
 
 
@@ -49,7 +54,71 @@ class FinanceService:
         """Cancel an order whose DiddiSend delivery ended without a courier."""
         return await self.cancel(order_id, reason, cancel_delivery=False)
 
-    async def cancel(self, order_id: str, reason: str, *, cancel_delivery: bool = True) -> Order:
+    def _record_refund(self, order: Order, refund: dict | None, amount: int, claim_id: str | None = None) -> None:
+        """Remember what was asked, so a later read of the intent can tell when it is done."""
+        order.metadata["refund_expected_minor"] = amount
+        if refund and refund.get("refund_id"):
+            order.metadata["refund_id"] = refund["refund_id"]
+        if claim_id:
+            order.metadata["refund_claim_id"] = claim_id
+
+    async def _settle_refund(self, order_id: str, amount: int, refund_id: str | None) -> Order:
+        """The money is back: same transition as a `payment.refunded` callback (idempotent)."""
+        order = await self.orders.get(order_id)
+        settled = await self.orders.apply_payment_event(order_id, "payment.refunded", {
+            "amount_minor": amount,
+            "refund_id": refund_id,
+            "partial": amount < order.total_minor,
+        })
+        claim_id = settled.metadata.get("refund_claim_id")
+        claim = await self.claims.get(claim_id) if claim_id else None
+        if claim is not None and claim.refund_status != "succeeded":
+            claim.refund_status = "succeeded"
+            claim.refunded_at = datetime.now(UTC)
+            await self.claims.save(claim)
+        return settled
+
+    async def _settle_if_succeeded(self, order: Order, refund: dict | None, amount: int) -> Order:
+        if str((refund or {}).get("status", "")).lower() == "succeeded":
+            return await self._settle_refund(order.id, amount, (refund or {}).get("refund_id"))
+        return order
+
+    async def reconcile_pending_refunds(self, limit: int = 100) -> int:
+        """Finish orders left in REFUND_PENDING (ticket 253).
+
+        DiddiPay sends no refund-result callback to modules, so Shop reads the intent back:
+        once `refunded_amount` covers what was asked, the order becomes REFUNDED. An order
+        whose refund request never went out (a failure after the cancel) is requested again.
+        """
+        settled = 0
+        for order in await self.orders.repository.list_by_payment_status(PaymentStatus.REFUND_PENDING, limit):
+            try:
+                if await self._reconcile_one(order):
+                    settled += 1
+            except Exception:
+                logger.exception("Refund reconciliation failed", extra={"order_id": order.id})
+        return settled
+
+    async def _reconcile_one(self, order: Order) -> bool:
+        payment_id = order.metadata.get("payment_intent_id", order.checkout_id)
+        expected = order.metadata.get("refund_expected_minor", order.total_minor)
+        if not order.metadata.get("refund_operation"):
+            operation = f"shop:refund:{order.id}:1"
+            refund = await self.financial.refund(payment_id, order.total_minor, operation)
+            order.metadata["refund_operation"] = operation
+            self._record_refund(order, refund, order.total_minor)
+            await self.orders.repository.save(order)
+            order = await self._settle_if_succeeded(order, refund, order.total_minor)
+            return order.payment_status != PaymentStatus.REFUND_PENDING
+        intent = await self.financial.get_payment_intent(payment_id)
+        if ceil_xof(intent.get("refunded_amount") or 0) < expected:
+            return False
+        await self._settle_refund(order.id, expected, order.metadata.get("refund_id"))
+        return True
+
+    async def cancel(
+        self, order_id: str, reason: str, *, actor: str = "buyer", cancel_delivery: bool = True
+    ) -> Order:
         order = await self.orders.get(order_id)
         if order.fulfillment_status == FulfillmentStatus.CANCELLED:
             return order
@@ -61,7 +130,7 @@ class FinanceService:
             reward = self.rewards.from_metadata(order.metadata["rewards"])
             if not reward.consumption_id:
                 await self.rewards.release(reward)
-        order.transition(FulfillmentStatus.CANCELLED, reason=reason, actor="buyer")
+        order.transition(FulfillmentStatus.CANCELLED, reason=reason, actor=actor)
         order.payment_status = PaymentStatus.REFUND_PENDING
         if self.products:
             for line in order.metadata.get("lines", []):
@@ -72,13 +141,35 @@ class FinanceService:
         payment_id = order.metadata.get("payment_intent_id", order.checkout_id)
         if order.metadata.get("refund_operation") != f"shop:refund:{order.id}:1":
             operation = f"shop:refund:{order.id}:1"
-            await self.financial.refund(payment_id, order.total_minor, operation)
+            refund = await self.financial.refund(payment_id, order.total_minor, operation)
             order.metadata["refund_operation"] = operation
+            self._record_refund(order, refund, order.total_minor)
             await self.orders.repository.save(order)
+            return await self._settle_if_succeeded(order, refund, order.total_minor)
         return order
 
     async def expire_seller_confirmation(self, order_id: str) -> Order:
-        return await self.cancel(order_id, "seller_unresponsive")
+        return await self.cancel(order_id, "seller_unresponsive", actor="system")
+
+    async def expire_overdue_seller_confirmations(self, now: datetime | None = None, limit: int = 100) -> int:
+        """Cancel and refund paid orders the seller did not confirm before their deadline."""
+        now = now or datetime.now(UTC)
+        expired = 0
+        for order in await self.orders.repository.list_by_fulfillment_status(FulfillmentStatus.TO_CONFIRM, limit):
+            try:
+                deadline = datetime.fromisoformat(order.seller_confirmation_deadline or "")
+            except ValueError:
+                continue
+            if deadline.tzinfo is None:
+                deadline = deadline.replace(tzinfo=UTC)
+            if now < deadline:
+                continue
+            try:
+                await self.expire_seller_confirmation(order.id)
+                expired += 1
+            except Exception:
+                logger.exception("Seller confirmation expiry failed", extra={"order_id": order.id})
+        return expired
 
     async def open_claim(
         self,
@@ -118,6 +209,7 @@ class FinanceService:
 
     async def decide(self, claim_id: str, decision: ClaimDecision, amount_to_refund: int = 0) -> Claim:
         amount_to_refund = ceil_xof(amount_to_refund)
+        settle: tuple[int, dict | None] | None = None
         claim = await self.claims.get(claim_id)
         if claim is None or claim.status != ClaimStatus.OPEN:
             raise ConflictError("claim is not open")
@@ -150,6 +242,8 @@ class FinanceService:
                 refund_reference = (refund or {}).get("refund_id")
                 claim.refund_reference_masked = f"****{str(refund_reference)[-4:]}" if refund_reference else None
                 claim.refunded_at = datetime.now(UTC) if claim.refund_status == "succeeded" else None
+                self._record_refund(order, refund, amount, claim.id)
+                settle = (amount, refund)
         else:
             if self.seller_release_enabled:
                 order.payment_status = PaymentStatus.RELEASE_PENDING
@@ -164,7 +258,9 @@ class FinanceService:
         order.transition(FulfillmentStatus.CLOSED, reason=f"claim.decided:{decision.value}", actor="support")
         await self.claims.save(claim)
         await self.orders.repository.save(order)
-        return claim
+        if settle is not None:
+            await self._settle_if_succeeded(order, settle[1], settle[0])
+        return await self.claims.get(claim.id)
 
     async def release_if_eligible(self, order_id: str, now: datetime | None = None) -> Order:
         order = await self.orders.get(order_id)
@@ -199,8 +295,10 @@ class FinanceService:
         operation = f"shop:refund:{order.id}:delivery"
         order.payment_status = PaymentStatus.REFUND_PENDING
         payment_id = order.metadata.get("payment_intent_id", order.checkout_id)
+        refund = None
         if order.metadata.get("refund_operation") != operation:
-            await self.financial.refund(payment_id, order.total_minor, operation)
+            refund = await self.financial.refund(payment_id, order.total_minor, operation)
             order.metadata["refund_operation"] = operation
+            self._record_refund(order, refund, order.total_minor)
         await self.orders.repository.save(order)
-        return order
+        return await self._settle_if_succeeded(order, refund, order.total_minor)

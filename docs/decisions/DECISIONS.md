@@ -1051,3 +1051,89 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : catalogue, panier, boutiques, frontend (refus 403 et pagination).
   Non traité : point 5 (staging en retard, déploiement) et point 6
   (`recipient_phone` = téléphone payeur PawaPay, décision produit).
+### D-084 — Fin des remboursements par relecture de DiddiPay (ticket coord 253)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 253
+- Décision : lire le statut de la réponse de remboursement ; sinon une boucle de fond
+  (60 s, `REFUND_RECONCILIATION_INTERVAL_SECONDS`, 0 = off) relit `refunded_amount` de
+  l'intent DiddiPay et règle la commande (REFUNDED ou PARTIALLY_REFUNDED) et la
+  réclamation liée. Un remboursement jamais demandé est redemandé (même clé).
+- Pourquoi : DiddiPay n'envoie pas `payment.refunded` aux modules ; Shop l'attendait.
+- Alternatives écartées : attendre le callback (ticket 278 envoyé, non bloquant) ;
+  mise à jour à la lecture d'une commande (GET qui écrit, dépend de DiddiPay).
+- Source : Agent (à valider) ; ticket 253.
+- Impact : finance, orders (liste par statut de paiement), adaptateur DiddiPay, lifespan.
+  Premier travail de fond lancé par l'API : à surveiller au déploiement.
+
+### D-079 — Échec de paiement : stock rendu, retry refusé sur commande annulée (ticket coord 245)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 245
+- Décision : sur `payment.failed`, le stock des commandes annulées est rendu
+  (clé idempotente par commande et produit). `POST /v1/checkouts/{id}/retry`
+  répond 409 si une commande du checkout est `CANCELLED`.
+- Pourquoi : le stock restait bloqué, et un retry ouvrait un paiement sur une
+  commande annulée (un paiement réussi aurait bloqué l'argent).
+- Alternatives écartées : ressusciter la commande (CANCELLED est terminal, le
+  stock peut manquer, la réservation Rewards est déjà libérée).
+- Source : Agent (à valider) ; ticket 245. Réversible.
+- Impact : checkout, commandes, stock. Les anciens checkouts dont la commande
+  est restée `PAYMENT_PENDING` gardent le retry.
+
+### D-085 — Expiration des commandes non payées et paiement tardif (travail de fond B)
+- Date : 2026-12-03
+- Phase / sous-lot : travail de fond manquant, lot B
+- Décision : traiter `payment.cancelled` comme `payment.failed` ; une boucle (60 s) annule
+  l'intent DiddiPay puis les commandes `PAYMENT_PENDING` de plus de 30 min
+  (`UNPAID_ORDER_EXPIRY_MINUTES`) ; un `payment.succeeded` sur commande annulée passe à
+  `REFUND_PENDING` (remboursé par la boucle du ticket 253) et ne la rouvre pas.
+- Pourquoi : le stock restait réservé pour toujours, `payment.cancelled` était ignoré, et DiddiPay
+  peut rouvrir un paiement annulé s'il aboutit tard (ticket DiddiPay 226).
+- Alternatives écartées : annuler localement sans demander à DiddiPay (risque de paiement
+  tardif sur commande annulée) ; rouvrir la commande annulée ; délai codé en dur.
+- Source : Agent (à valider) ; délai de 30 min proposé, non confirmé.
+- Impact : orders, checkout (service d'expiration), adaptateur DiddiPay, lifespan, workers.
+
+### D-086 — Expiration de la confirmation vendeur (travail de fond A)
+- Date : 2026-12-03
+- Phase / sous-lot : travail de fond manquant, lot A (plan P5 : « expiration confirmation vendeur à 24 h »)
+- Décision : la boucle d'expiration (60 s) appelle `expire_overdue_seller_confirmations` : toute
+  commande `TO_CONFIRM` dont `seller_confirmation_deadline` est passée est annulée
+  (`seller_unresponsive`, acteur `system`), stock rendu, remboursement demandé.
+- Pourquoi : `expire_seller_confirmation` existait mais personne ne l'appelait : l'argent de
+  l'acheteur et le stock restaient bloqués.
+- Alternatives écartées : délai décompté depuis le paiement (le champ existant part de la
+  création, au plus 30 min d'écart avec l'expiration des impayés) ; laisser le support annuler.
+- Source : Plan (24 h) ; Agent (à valider) pour le mécanisme.
+- Impact : finance, lifespan. Pas de nouveau réglage : `EXPIRY_SWEEP_INTERVAL_SECONDS` (0 coupe).
+
+### D-087 — Faits envoyés à DiddiRewards (outbox + worker)
+- Date : 2026-12-08
+- Phase / sous-lot : travail de fond, point C (outbox) lié au protocole des faits (coord, 2026-11-25, ticket 068)
+- Décision : Shop signale à DiddiRewards `order.paid`, `order.refunded` et `order.cancelled`
+  (`POST /internal/v1/rewards/integrations/diddishop/facts`, scope `diddirewards:facts:report`,
+  `Idempotency-Key` = `fact_id` = `diddishop:<type>:<order_id>`). Les faits attendent dans une
+  table dédiée `rewards_fact_outbox` ; une boucle (5 s) les envoie. Rewards en panne, lent ou
+  scope manquant (5xx, timeout, 401/403/408/425/429) : réessai avec délai croissant (5 s à 5 min),
+  jamais abandonné. Refus 400/404/409/422 : marqué `failed`, jamais renvoyé, log d'erreur.
+  Les faits livrés sont purgés après 14 jours (`DIDDI_SHOP_REWARDS_FACTS_RETENTION_DAYS`).
+  Les `actions` de la réponse ne sont pas confirmées : Shop n'a pas encore de portefeuille vendeur ;
+  Rewards les renvoie tant qu'elles ne sont pas confirmées (log `rewards.action.not_handled`).
+- Moments : `order.paid` à la livraison confirmée (commande finie et argent reçu en ligne, pas
+  au paiement : le vendeur peut encore refuser ou laisser expirer) ; `order.refunded` seulement
+  pour une commande déjà signalée payée (`full` faux pour un remboursement partiel, fact_id suffixé) ;
+  `order.cancelled` seulement pour une commande annulée avant paiement. Le montant est le total
+  avant remise (`total_minor` + remise) ; `professional_id` = propriétaire de la boutique ;
+  `customer_id` = `delivery_request.customer_user_id`, jamais inventé (fait ignoré s'il manque).
+- Pourquoi : la décision de coord demande à chaque service de signaler les faits, Rewards décide ;
+  rien n'était envoyé, donc ni parrainage ni bonus professionnel pour Shop.
+- Limite connue : l'écriture du fait n'est pas dans la transaction de la commande (le store ouvre sa
+  propre session, comme l'outbox d'événements). Le fait est idempotent : un rejeu du webhook de
+  livraison l'écrit une fois. Un arrêt exact entre la sauvegarde et l'écriture n'est rattrapé
+  que par ce rejeu.
+- Alternatives écartées : flux Redis (le protocole de coord retire Redis pour Rewards) ; réutiliser
+  la table `outbox_events` (mélange événements de domaine et faits, pas de statut `failed`) ;
+  `order.paid` au paiement (signalerait des commandes ensuite remboursées).
+- Source : Utilisateur (outbox + worker vers Rewards, 2026-12-08) ; Agent (à valider) pour les moments.
+- Impact : orders (hooks de transition), rewards (facts, store SQL), adaptateur Rewards, lifespan,
+  settings, migration 0003. Qualification d'un parrainage par un achat Shop : règle de campagne
+  côté Rewards (`referral_qualifying_services`), aucun changement Shop.
