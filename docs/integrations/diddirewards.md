@@ -21,3 +21,22 @@ Les routes dédiées DiddiShop `quote`, `reserve`, `confirm`, `release` et
 `correct` sont derrière l’adaptateur. Le client Shop, les scopes, la campagne
 publiée, le budget et la ventilation `professional_payout_minor` restent à
 valider en staging.
+
+## Faits signalés à Rewards
+
+Shop signale ce qui s'est passé, jamais une campagne ni un bonus (protocole de coord, ticket 068) :
+
+| Fait | Quand | Champs propres |
+| --- | --- | --- |
+| `order.paid` | commande livrée (argent reçu en ligne) | `amount_minor` avant remise, `discount_minor`, `payment_method=online`, `professional_id` (propriétaire de la boutique), `rewards_reservation_id` |
+| `order.refunded` | argent rendu pour une commande déjà signalée payée | `refunded_amount_minor`, `full` |
+| `order.cancelled` | commande annulée avant paiement | aucun |
+
+`fact_id` = `diddishop:<type>:<order_id>` (suffixé du remboursement si partiel), aussi `Idempotency-Key`.
+Les faits attendent dans `rewards_fact_outbox` ; une boucle les envoie. Rewards indisponible ou scope
+manquant : réessai, rien n'est perdu. Refus 4xx : `failed`, log `rewards.fact.refused`. Livrés, ils sont
+purgés après `DIDDI_SHOP_REWARDS_FACTS_RETENTION_DAYS` jours.
+
+À faire côté Rewards et DiddiFreeID : connaître le service `diddishop` et donner au client Shop le scope
+`diddirewards:facts:report` (tickets coord). Les `actions` de la réponse (`credit_professional`) ne sont
+pas encore traitées : Shop n'a pas de portefeuille vendeur.

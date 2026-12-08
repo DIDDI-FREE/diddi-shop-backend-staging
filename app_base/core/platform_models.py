@@ -23,6 +23,21 @@ class OutboxEventModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class RewardFactModel(Base):
+    """Facts waiting to be reported to DiddiRewards (protocol 068)."""
+
+    __tablename__ = "rewards_fact_outbox"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fact_id: Mapped[str] = mapped_column(String(160), unique=True, nullable=False)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class InboxEventModel(Base):
     __tablename__ = "inbox_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

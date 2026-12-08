@@ -17,6 +17,7 @@ SERVICE_SCOPES: dict[str, tuple[str, ...]] = {
         "diddirewards:benefits:consume",
         "diddirewards:benefits:correct",
         "diddirewards:campaigns:read",
+        "diddirewards:facts:report",
     ),
     # The staging OpenAPI does not publish an S2S scope for this route yet.
     "diddicomms": (),

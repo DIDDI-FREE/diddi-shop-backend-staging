@@ -1035,3 +1035,35 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   création, au plus 30 min d'écart avec l'expiration des impayés) ; laisser le support annuler.
 - Source : Plan (24 h) ; Agent (à valider) pour le mécanisme.
 - Impact : finance, lifespan. Pas de nouveau réglage : `EXPIRY_SWEEP_INTERVAL_SECONDS` (0 coupe).
+
+### D-087 — Faits envoyés à DiddiRewards (outbox + worker)
+- Date : 2026-12-08
+- Phase / sous-lot : travail de fond, point C (outbox) lié au protocole des faits (coord, 2026-11-25, ticket 068)
+- Décision : Shop signale à DiddiRewards `order.paid`, `order.refunded` et `order.cancelled`
+  (`POST /internal/v1/rewards/integrations/diddishop/facts`, scope `diddirewards:facts:report`,
+  `Idempotency-Key` = `fact_id` = `diddishop:<type>:<order_id>`). Les faits attendent dans une
+  table dédiée `rewards_fact_outbox` ; une boucle (5 s) les envoie. Rewards en panne, lent ou
+  scope manquant (5xx, timeout, 401/403/408/425/429) : réessai avec délai croissant (5 s à 5 min),
+  jamais abandonné. Refus 400/404/409/422 : marqué `failed`, jamais renvoyé, log d'erreur.
+  Les faits livrés sont purgés après 14 jours (`DIDDI_SHOP_REWARDS_FACTS_RETENTION_DAYS`).
+  Les `actions` de la réponse ne sont pas confirmées : Shop n'a pas encore de portefeuille vendeur ;
+  Rewards les renvoie tant qu'elles ne sont pas confirmées (log `rewards.action.not_handled`).
+- Moments : `order.paid` à la livraison confirmée (commande finie et argent reçu en ligne, pas
+  au paiement : le vendeur peut encore refuser ou laisser expirer) ; `order.refunded` seulement
+  pour une commande déjà signalée payée (`full` faux pour un remboursement partiel, fact_id suffixé) ;
+  `order.cancelled` seulement pour une commande annulée avant paiement. Le montant est le total
+  avant remise (`total_minor` + remise) ; `professional_id` = propriétaire de la boutique ;
+  `customer_id` = `delivery_request.customer_user_id`, jamais inventé (fait ignoré s'il manque).
+- Pourquoi : la décision de coord demande à chaque service de signaler les faits, Rewards décide ;
+  rien n'était envoyé, donc ni parrainage ni bonus professionnel pour Shop.
+- Limite connue : l'écriture du fait n'est pas dans la transaction de la commande (le store ouvre sa
+  propre session, comme l'outbox d'événements). Le fait est idempotent : un rejeu du webhook de
+  livraison l'écrit une fois. Un arrêt exact entre la sauvegarde et l'écriture n'est rattrapé
+  que par ce rejeu.
+- Alternatives écartées : flux Redis (le protocole de coord retire Redis pour Rewards) ; réutiliser
+  la table `outbox_events` (mélange événements de domaine et faits, pas de statut `failed`) ;
+  `order.paid` au paiement (signalerait des commandes ensuite remboursées).
+- Source : Utilisateur (outbox + worker vers Rewards, 2026-12-08) ; Agent (à valider) pour les moments.
+- Impact : orders (hooks de transition), rewards (facts, store SQL), adaptateur Rewards, lifespan,
+  settings, migration 0003. Qualification d'un parrainage par un achat Shop : règle de campagne
+  côté Rewards (`referral_qualifying_services`), aucun changement Shop.
