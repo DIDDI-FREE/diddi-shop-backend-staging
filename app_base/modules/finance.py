@@ -12,6 +12,7 @@ from app_base.modules.claims.domain import Claim, ClaimDecision, ClaimStatus
 
 SUPPORTED_REFUND_METHODS = {"wave", "mtn_momo", "orange_money"}
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
+from app_base.modules.orders.domain.financial import seller_net_minor
 from app_base.modules.rewards.application import RewardsService
 from app_base.shared_kernel.money import ceil_xof, floor_available_xof
 
@@ -153,7 +154,7 @@ class FinanceService:
                 if order.metadata.get("release_operation") != operation:
                     await self.financial.release(
                         order.id,
-                        floor_available_xof(order.metadata.get("net_seller_minor", order.total_minor)),
+                        floor_available_xof(seller_net_minor(order)),
                         operation,
                     )
                     order.metadata["release_operation"] = operation
@@ -181,7 +182,7 @@ class FinanceService:
         if order.metadata.get("release_operation") != operation:
             await self.financial.release(
                 order.id,
-                floor_available_xof(order.metadata.get("net_seller_minor", order.total_minor)),
+                floor_available_xof(seller_net_minor(order)),
                 operation,
             )
             order.metadata["release_operation"] = operation

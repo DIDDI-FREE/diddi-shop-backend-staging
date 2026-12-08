@@ -1,9 +1,18 @@
 from app_base.core.errors import NotFoundError
 from app_base.core.outbox import OutboxMessage, append_outbox, new_outbox_message
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
+from app_base.modules.orders.domain.financial import snapshot_of
 from app_base.modules.orders.domain.interfaces import OrderRepository
 from app_base.modules.rewards.application import RewardsService
 from app_base.shared_kernel.money import ceil_xof
+
+
+def seller_net_minor_or_zero(order: Order) -> int:
+    """The seller's share for Rewards: the snapshot, else the old key, else 0 (as before)."""
+    snapshot = snapshot_of(order)
+    if snapshot is not None:
+        return snapshot.seller_net_minor
+    return order.metadata.get("professional_payout_minor", 0)
 
 
 class OrderService:
@@ -80,7 +89,7 @@ class OrderService:
             reward,
             order.id,
             client_paid_minor=ceil_xof(payload.get("amount_minor", order.total_minor)),
-            professional_payout_minor=ceil_xof(order.metadata.get("professional_payout_minor", 0)),
+            professional_payout_minor=ceil_xof(seller_net_minor_or_zero(order)),
             diddi_contribution_minor=reward.discount_minor,
             payment_reference=payload.get("payment_reference") or payload.get("payment_intent_id"),
         )

@@ -158,7 +158,8 @@ class Settings(BaseSettings):
     claim_window_hours: int = 72
     seller_release_delay_hours: int = 72
     seller_release_enabled: bool = False
-    seller_commission_bps: int = 1000
+    # Commission on the items of an order, in basis points (1000 = 10 %). Frozen on each order.
+    seller_commission_bps: int = Field(default=1000, ge=0, le=10000)
 
     def validate_external_configuration(self) -> None:
         """Fail closed for non-development deployments without exposing secrets."""

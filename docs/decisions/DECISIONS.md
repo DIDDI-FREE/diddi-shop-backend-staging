@@ -980,3 +980,23 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   du statut dans cette même route.
 - Source : Utilisateur.
 - Impact : module Shops, OpenAPI, frontend vendeur et documentation.
+
+### D-088 — Snapshot financier figé à la création de la commande (portefeuille vendeur, lot W1)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W1 (cadrage : `docs/architecture/SELLER_WALLET_DESIGN.md`)
+- Décision : chaque commande reçoit à sa création `metadata["financial"]` : articles, livraison,
+  remise Rewards, `commission_bps` du réglage `DIDDI_SHOP_SELLER_COMMISSION_BPS` (0 à 10000, défaut
+  1000), commission, part vendeur (`seller_net_minor`) et empreinte SHA-256. Jamais recalculé.
+  La commission porte sur les articles seuls (la livraison revient à DiddiSend), la remise Rewards
+  n'est pas déduite du vendeur (financée par Diddi), la commission est arrondie au franc supérieur
+  (la part vendeur au franc inférieur). `seller_net_minor` est envoyé à Rewards comme
+  `professional_payout_minor` (il valait 0 : aucune part vendeur n'existait) et sert à la release V2.
+  Les commandes sans snapshot gardent l'ancien comportement.
+- Pourquoi : sans part vendeur figée, ni le portefeuille, ni la confirmation Rewards, ni la release
+  ne savent ce que le vendeur gagne ; un changement de commission ne doit pas toucher les commandes
+  existantes.
+- Alternatives écartées : commission recalculée à la livraison ; commission sur le total livraison
+  comprise ; déduire la remise Rewards de la part vendeur ; arrondi à l'entier le plus proche.
+- Source : Utilisateur (articles seuls, remise non déduite, commission variable) ; Agent (à valider)
+  pour l'arrondi (commission vers le haut, cohérent avec la règle monétaire « francs entiers »).
+- Impact : orders (domaine `financial.py`), checkout, finance (release), settings, lifespan.

@@ -104,6 +104,7 @@ async def lifespan(app: FastAPI):
         shops=app.state.shop_repository,
         rewards=app.state.rewards_service,
         seller_confirmation_hours=app.state.settings.order_seller_confirmation_hours,
+        seller_commission_bps=app.state.settings.seller_commission_bps,
         diddisend_service_user_id=app.state.settings.diddisend_service_user_id,
         diddisend_sender_phone=app.state.settings.diddisend_sender_phone,
         diddisend_sender_email=app.state.settings.diddisend_sender_email,

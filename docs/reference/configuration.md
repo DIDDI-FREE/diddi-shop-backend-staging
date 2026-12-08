@@ -18,6 +18,7 @@ Git. Les exemples ci-dessous décrivent des noms de variables, pas des secrets.
 | Webhooks | `DIDDI_SHOP_DIDDIPAY_WEBHOOK_SECRET`, `DIDDI_SHOP_DIDDISEND_WEBHOOK_SECRET` | signatures entrantes |
 | Retour paiement | `DIDDI_SHOP_DIDDIPAY_RETURN_URL`, `DIDDI_SHOP_DIDDIPAY_RETURN_TARGET` | retour navigateur, pas un webhook |
 | V1 finance | `DIDDI_SHOP_SELLER_RELEASE_ENABLED=false` | interdit la release V1 |
+| Commission | `DIDDI_SHOP_SELLER_COMMISSION_BPS` (1000 = 10 %, 0 à 10000) | prélevée sur les articles seuls, figée sur chaque commande à sa création |
 | DiddiObserve | `OTEL_*`, `DEPLOYMENT_ID`, `DIDDI_COMPONENT` | OTLP et ressource telemetry |
 
 ## Retour navigateur DiddiPay
