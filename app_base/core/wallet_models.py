@@ -36,3 +36,37 @@ class SellerWalletEntryModel(Base):
     idempotency_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     entry_metadata: Mapped[str] = mapped_column("metadata", Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class SellerWithdrawalModel(Base):
+    __tablename__ = "seller_withdrawals"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    shop_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    requested_amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    provider_fee_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    payout_amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="XOF")
+    beneficiary: Mapped[str] = mapped_column(Text, nullable=False)
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    remote_payout_id: Mapped[str | None] = mapped_column(String(128), unique=True)
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    reconciliation_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_reconciliation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class SellerWithdrawalQuoteModel(Base):
+    __tablename__ = "seller_withdrawal_quotes"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    shop_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    requested_amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    provider_fee_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    payout_amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="XOF")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

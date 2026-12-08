@@ -16,3 +16,6 @@ class InMemoryClaimRepository:
 
     async def get_for_order(self, order_id: str) -> Claim | None:
         return next((c for c in self.items.values() if c.order_id == order_id), None)
+
+    async def list_open_order_ids(self) -> list[str]:
+        return [c.order_id for c in self.items.values() if c.status.value == "open"]

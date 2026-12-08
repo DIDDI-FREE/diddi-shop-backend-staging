@@ -15,6 +15,9 @@ class WalletEntryType(StrEnum):
     ORDER_PENDING = "order_pending"      # earned, withdrawable after the hold delay
     ORDER_AVAILABLE = "order_available"  # earned, withdrawable at once (delay 0)
     ORDER_REVERSED = "order_reversed"    # a refund took back (part of) what the order had earned
+    WITHDRAWAL_RESERVED = "withdrawal_reserved"    # a withdrawal was asked: money set aside
+    WITHDRAWAL_SUCCEEDED = "withdrawal_succeeded"  # DiddiPay paid it: the reserve is spent
+    WITHDRAWAL_RELEASED = "withdrawal_released"    # DiddiPay failed it: the reserve comes back
 
 
 @dataclass
@@ -37,6 +40,61 @@ class SellerWallet:
         self.available_balance += available_delta
         self.reserved_balance += reserved_delta
         self.updated_at = datetime.now(UTC)
+
+
+class WithdrawalStatus(StrEnum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    DISPUTED = "disputed"
+
+
+FINAL_WITHDRAWAL_STATUSES = {WithdrawalStatus.SUCCEEDED, WithdrawalStatus.FAILED, WithdrawalStatus.DISPUTED}
+
+
+class InsufficientBalance(Exception):
+    def __init__(self, available: int) -> None:
+        super().__init__("insufficient available balance")
+        self.available = available
+
+
+@dataclass
+class Withdrawal:
+    shop_id: str
+    owner_id: str
+    requested_amount_minor: int
+    provider_fee_minor: int
+    payout_amount_minor: int
+    beneficiary: dict[str, Any]
+    requested_by: str
+    idempotency_key: str
+    id: str = field(default_factory=lambda: str(uuid4()))
+    currency: str = "XOF"
+    status: WithdrawalStatus = WithdrawalStatus.PENDING
+    remote_payout_id: str | None = None
+    failure_reason: str | None = None
+    reconciliation_attempts: int = 0
+    next_reconciliation_at: datetime | None = None
+    last_reconciled_at: datetime | None = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    @property
+    def business_reference(self) -> str:
+        return f"diddishop:shop:{self.shop_id}:withdrawal:{self.id}"
+
+
+@dataclass(frozen=True)
+class WithdrawalQuote:
+    shop_id: str
+    requested_amount_minor: int
+    provider_fee_minor: int
+    payout_amount_minor: int
+    expires_at: datetime
+    id: str = field(default_factory=lambda: str(uuid4()))
+    currency: str = "XOF"
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 @dataclass(frozen=True)
@@ -84,6 +142,44 @@ class WalletRepository(Protocol):
     async def list_entries(
         self, shop_id: str, *, limit: int = 50, offset: int = 0, order_id: str | None = None
     ) -> list[WalletEntry]: ...
+
+    async def set_beneficiary(self, shop_id: str, owner_id: str, beneficiary: dict[str, Any]) -> SellerWallet:
+        """Create the wallet if needed and set where the money goes."""
+        ...
+
+    async def add_quote(self, quote: WithdrawalQuote) -> None: ...
+
+    async def get_quote(self, quote_id: str) -> WithdrawalQuote | None: ...
+
+    async def reserve_withdrawal(self, withdrawal: Withdrawal) -> tuple[Withdrawal, bool]:
+        """In ONE transaction: refuse if `available` is short, store the withdrawal, write the
+        `withdrawal_reserved` line and move the money from `available` to `reserved`.
+
+        A second call with the same idempotency key returns the first withdrawal, flag False.
+        Raises InsufficientBalance. Money is reserved before DiddiPay is ever called.
+        """
+        ...
+
+    async def save_withdrawal(self, withdrawal: Withdrawal) -> None: ...
+
+    async def settle_withdrawal(self, withdrawal: Withdrawal, *, succeeded: bool) -> None:
+        """In ONE transaction: save the final status and spend (succeeded) or give back (failed)
+        the reserve. Idempotent: a replayed callback changes nothing."""
+        ...
+
+    async def get_withdrawal(self, withdrawal_id: str) -> Withdrawal | None: ...
+
+    async def get_withdrawal_by_key(self, idempotency_key: str) -> Withdrawal | None: ...
+
+    async def get_withdrawal_by_remote_id(self, remote_id: str) -> Withdrawal | None: ...
+
+    async def get_withdrawal_by_business_reference(self, reference: str) -> Withdrawal | None: ...
+
+    async def list_withdrawals(self, shop_id: str, *, limit: int = 50, offset: int = 0) -> list[Withdrawal]: ...
+
+    async def list_reconcilable(self, *, due_at: datetime, limit: int = 50) -> list[Withdrawal]:
+        """Withdrawals not final, whose next reconciliation time has come."""
+        ...
 
     async def list_wallets(
         self, *, negative_only: bool = False, limit: int = 50, offset: int = 0

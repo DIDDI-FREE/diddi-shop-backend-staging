@@ -112,6 +112,9 @@ class SellerWalletService:
     async def total_debt(self) -> int:
         return await self.repository.total_debt()
 
+    async def ensure_owner(self, shop_id: str, actor_id: str):
+        return await self._own_shop(shop_id, actor_id)
+
     async def _own_shop(self, shop_id: str, actor_id: str):
         shop = await self.shops.get(shop_id)
         if shop is None:

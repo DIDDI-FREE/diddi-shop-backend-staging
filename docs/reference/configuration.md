@@ -20,6 +20,7 @@ Git. Les exemples ci-dessous décrivent des noms de variables, pas des secrets.
 | V1 finance | `DIDDI_SHOP_SELLER_RELEASE_ENABLED=false` | interdit la release V1 |
 | Commission | `DIDDI_SHOP_SELLER_COMMISSION_BPS` (1000 = 10 %, 0 à 10000) | prélevée sur les articles seuls, figée sur chaque commande à sa création |
 | Retenue des gains | `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS` (0 = retirable dès la livraison, V1 ; N = `pending` N heures, V2) | délai avant que le gain d'une commande livrée soit retirable |
+| Retraits vendeur | `DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF` (5000), `DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF` (0), `DIDDI_SHOP_SELLER_WITHDRAWAL_QUOTE_TTL_SECONDS` (900), `DIDDI_SHOP_WITHDRAWAL_RECONCILIATION_INTERVAL_SECONDS` (60, 0 coupe la relecture) | frais et minimum propres à Shop ; relecture des payouts DiddiPay |
 | DiddiObserve | `OTEL_*`, `DEPLOYMENT_ID`, `DIDDI_COMPONENT` | OTLP et ressource telemetry |
 
 ## Retour navigateur DiddiPay

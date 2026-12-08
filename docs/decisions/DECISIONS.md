@@ -1043,3 +1043,35 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Utilisateur (prorata, solde négatif, liste admin) ; Agent (à valider) pour le moment de la reprise.
 - Impact : module `wallet`, finance (`decide`), router admin, lifespan.
 - Vérifié : tests unitaires et requêtes de dette sur PostgreSQL 16 jetable (Docker).
+
+### D-091 — Retraits vendeur via DiddiPay (portefeuille vendeur, lot W4)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W4
+- Décision : le vendeur configure un bénéficiaire par boutique (réseau `orange|wave|mtn|moov` et numéro
+  international), demande un devis (frais et minimum propres à Shop : `DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF`
+  5000, `DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF` 0, validité 900 s), puis confirme avec une `Idempotency-Key`.
+  Shop RÉSERVE l'argent (available vers reserved, une transaction, refus si `available` insuffisant, donc
+  si négatif) AVANT d'appeler DiddiPay `POST /payouts` (`beneficiary_destination` mobile money, montant
+  net des frais, `business_reference` `diddishop:shop:{shop}:withdrawal:{id}`, clé = clé de la demande).
+  Un refus 4xx définitif (hors 401/403/408/425/429) rend la réserve tout de suite ; un résultat inconnu
+  (5xx, délai, 401/403) laisse la réserve et passe en `processing` : une boucle (60 s) relit le payout
+  par `business_reference` et, s'il n'existe pas (404), le recrée avec la MÊME clé. Le callback
+  `payout.<statut>` (même route signée que les paiements) solde ou rend la réserve, une seule fois ;
+  un statut final contradictoire est refusé ; `disputed` garde l'argent réservé pour un humain. Retrait
+  bloqué (409 `WITHDRAWAL_BLOCKED_BY_CLAIM`) tant qu'une réclamation est ouverte sur une commande déjà
+  créditée à la boutique (V1, décision de l'utilisateur).
+- Différences avec DiddiFood : Shop envoie `beneficiary_destination` (DiddiPay l'exige hors local/test,
+  Food ne l'envoie pas) ; un 404 à la relecture recrée le payout au lieu de réessayer sans fin ; un refus
+  définitif rend la réserve sans attendre.
+- Pourquoi : un retrait lent, perdu ou refusé ne doit jamais laisser le vendeur dépenser deux fois, ni
+  bloquer son argent pour toujours.
+- Alternatives écartées : appeler DiddiPay avant de réserver ; frais repris de DiddiPay (il n'en a pas) ;
+  laisser tout échec en `processing` (argent bloqué).
+- Source : Utilisateur (frais et minimum propres à Shop, blocage par réclamation dès la V1) ; Agent (à valider)
+  pour la relecture avec recréation et le refus définitif immédiat.
+- Impact : module `wallet` (domaine, infra SQL et mémoire, `withdrawals.py`, routes), adaptateur DiddiPay,
+  webhook DiddiPay, réclamations (`list_open_order_ids`), lifespan (boucle, `workers/periodic.py` identique
+  à celui du lot B), migration `0004_seller_withdrawals`, scopes `diddipay:payouts:read|write`.
+- Vérifié : tests unitaires ; sur PostgreSQL 16 jetable (Docker) : 6 retraits de 5000 en parallèle sur
+  10000 = exactement 2 réservés, 6 envois de la même clé = 1 réservation ; migration montée, descendue,
+  remontée. Non vérifié : contre le vrai DiddiPay (tickets 323 et 324 en attente).

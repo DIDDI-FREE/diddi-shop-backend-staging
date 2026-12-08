@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -45,7 +47,9 @@ from app_base.modules.shops.infra import InMemoryShopRepository
 from app_base.modules.support.application import SupportContextService
 from app_base.modules.wallet.application import SellerWalletService
 from app_base.modules.wallet.infra import InMemoryWalletRepository, SqlWalletRepository
+from app_base.modules.wallet.withdrawals import WithdrawalService
 from app_base.workers.in_memory_inbox import InMemoryProcessedEvents
+from app_base.workers.periodic import run_periodically
 
 
 @asynccontextmanager
@@ -97,6 +101,16 @@ async def lifespan(app: FastAPI):
         app.state.wallet_repository,
         app.state.shop_repository,
         funds_hold_hours=app.state.settings.seller_funds_hold_hours,
+    )
+    app.state.withdrawal_service = WithdrawalService(
+        app.state.wallet_repository,
+        app.state.wallet_service,
+        app.state.integrations.diddipay,
+        app.state.claim_repository,
+        minimum_xof=app.state.settings.seller_min_withdrawal_xof,
+        fee_xof=app.state.settings.seller_withdrawal_fee_xof,
+        quote_ttl_seconds=app.state.settings.seller_withdrawal_quote_ttl_seconds,
+        reconciliation_interval_seconds=app.state.settings.withdrawal_reconciliation_interval_seconds or 60,
     )
     app.state.catalog_service = CatalogService(
         app.state.product_repository,
@@ -161,9 +175,20 @@ async def lifespan(app: FastAPI):
         app.state.audit_service,
         app.state.delivery_repository,
     )
+    background: list[asyncio.Task] = []
     try:
+        settings = app.state.settings
+        if settings.environment != "development" and settings.withdrawal_reconciliation_interval_seconds > 0:
+            background.append(asyncio.create_task(run_periodically(
+                "reconcile-withdrawals", app.state.withdrawal_service.reconcile_due,
+                settings.withdrawal_reconciliation_interval_seconds)))
         yield
     finally:
+        for task in background:
+            task.cancel()
+        for task in background:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         app.state.telemetry.shutdown()
         await app.state.redis.aclose()
         await app.state.db_engine.dispose()

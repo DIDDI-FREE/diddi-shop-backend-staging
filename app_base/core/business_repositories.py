@@ -255,6 +255,11 @@ class SqlClaimRepository:
             row = result.scalars().first()
             return Claim(**_load(row.payload)) if row else None
 
+    async def list_open_order_ids(self) -> list[str]:
+        async with self.factory() as session:
+            result = await session.execute(select(ClaimRecord.order_id).where(ClaimRecord.status == "open"))
+            return list(result.scalars())
+
 
 class SqlDeliveryRepository:
     def __init__(self, factory: async_sessionmaker[AsyncSession]):
