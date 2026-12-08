@@ -5,7 +5,7 @@ from app_base.shared_kernel.contracts.payments import (
     require_customer_phone,
     require_payment_return,
 )
-from app_base.shared_kernel.money import ceil_xof, normalize_money_fields
+from app_base.shared_kernel.money import ceil_xof, normalize_money_fields, normalize_money_tree
 
 RETURN_REJECTION_CODES = {
     "PAYMENT_RETURN_TARGET_CONFLICT", "PAYMENT_RETURN_TARGET_FORBIDDEN",
@@ -14,6 +14,24 @@ RETURN_REJECTION_CODES = {
 
 
 class DiddiPayAdapter(ServiceAdapter):
+    async def create_payout(self, payload: dict, idempotency_key: str) -> dict:
+        """Pay a seller withdrawal (scope diddipay:payouts:write). Same key twice = same payout."""
+        response = await self.request(
+            "POST", "/payouts", headers={"Idempotency-Key": idempotency_key}, json=normalize_money_tree(payload)
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def get_payout(self, payout_id: str) -> dict:
+        response = await self.request("GET", f"/payouts/{payout_id}")
+        response.raise_for_status()
+        return response.json()
+
+    async def get_payout_by_business_reference(self, business_reference: str) -> dict:
+        response = await self.request("GET", "/payouts", params={"business_reference": business_reference})
+        response.raise_for_status()
+        return response.json()
+
     async def create_payment_intent(self, command: PaymentIntentCommand) -> dict:
         network_by_method = {
             "wave": "wave",

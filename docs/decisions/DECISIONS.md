@@ -1137,3 +1137,118 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : orders (hooks de transition), rewards (facts, store SQL), adaptateur Rewards, lifespan,
   settings, migration 0003. Qualification d'un parrainage par un achat Shop : règle de campagne
   côté Rewards (`referral_qualifying_services`), aucun changement Shop.
+### D-088 — Snapshot financier figé à la création de la commande (portefeuille vendeur, lot W1)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W1 (cadrage : `docs/architecture/SELLER_WALLET_DESIGN.md`)
+- Décision : chaque commande reçoit à sa création `metadata["financial"]` : articles, livraison,
+  remise Rewards, `commission_bps` du réglage `DIDDI_SHOP_SELLER_COMMISSION_BPS` (0 à 10000, défaut
+  1000), commission, part vendeur (`seller_net_minor`) et empreinte SHA-256. Jamais recalculé.
+  La commission porte sur les articles seuls (la livraison revient à DiddiSend), la remise Rewards
+  n'est pas déduite du vendeur (financée par Diddi), la commission est arrondie au franc supérieur
+  (la part vendeur au franc inférieur). `seller_net_minor` est envoyé à Rewards comme
+  `professional_payout_minor` (il valait 0 : aucune part vendeur n'existait) et sert à la release V2.
+  Les commandes sans snapshot gardent l'ancien comportement.
+- Pourquoi : sans part vendeur figée, ni le portefeuille, ni la confirmation Rewards, ni la release
+  ne savent ce que le vendeur gagne ; un changement de commission ne doit pas toucher les commandes
+  existantes.
+- Alternatives écartées : commission recalculée à la livraison ; commission sur le total livraison
+  comprise ; déduire la remise Rewards de la part vendeur ; arrondi à l'entier le plus proche.
+- Source : Utilisateur (articles seuls, remise non déduite, commission variable, arrondi validé le
+  2026-12-08 : commission vers le haut, part vendeur vers le bas).
+- Impact : orders (domaine `financial.py`), checkout, finance (release), settings, lifespan.
+
+### D-089 — Portefeuille vendeur : registre et crédit à la livraison (lot W2)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W2 (cadrage : `docs/architecture/SELLER_WALLET_DESIGN.md`)
+- Décision : un portefeuille par boutique (`seller_wallets`) et un registre de lignes jamais
+  modifiées (`seller_wallet_entries`, clé d'idempotence unique) ; les soldes `pending / available /
+  reserved` sont modifiés avec la ligne dans UNE transaction (verrou de ligne, création du
+  portefeuille au premier crédit). `available` peut être négatif, `pending` et `reserved` jamais.
+  À la livraison (`delivery.delivered`), la part vendeur du snapshot est créditée une fois
+  (`diddishop:order:{id}:seller-earning:v1`) : en `available` si `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS`
+  vaut 0 (V1), en `pending` sinon. Jamais de crédit au paiement. Une commande sans snapshot n'est pas
+  créditée (log `wallet.credit_skipped_no_snapshot`) : le rattrapage W7 s'en charge.
+  Lecture : `GET /v1/seller/shops/{shop_id}/wallet` et `.../wallet/entries` (propriétaire seulement).
+- Pourquoi : Shop ne savait pas ce qu'il doit à un vendeur ; l'écriture atomique évite qu'un solde et
+  son registre divergent, et la clé unique rend un webhook rejoué sans effet.
+- Alternatives écartées : solde recalculé à la lecture (lent, pas de verrou pour les retraits) ;
+  un portefeuille par propriétaire (écarté par l'utilisateur) ; crédit au paiement.
+- Source : Utilisateur (cadrage validé) ; Agent (à valider) pour le détail technique.
+- Impact : module `wallet`, delivery (appel après la livraison), lifespan, migration `0003_seller_wallet`
+  (en conflit de numéro avec la migration des faits Rewards : au merge, l'une devient 0004).
+- Vérifié : tests unitaires (SQLite) et, sur PostgreSQL 16 jetable (Docker), 30 crédits concurrents sur
+  10 clés = 10 lignes, montée puis descente de la migration.
+
+### D-090 — Portefeuille vendeur : un remboursement reprend la part du vendeur, solde négatif autorisé (lot W3)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W3
+- Décision : quand une réclamation est décidée en faveur de l'acheteur (`BUYER` ou `PARTIAL`), Shop
+  écrit une ligne `order_reversed` : part vendeur × remboursé / total de la commande, arrondie vers le
+  haut, jamais plus que ce que la commande a rapporté (tous remboursements confondus). La ligne est écrite
+  à la demande de remboursement, pas à son règlement : le vendeur ne peut pas retirer ce qui est déjà
+  dû. L'argent encore retenu (`pending`) pour la commande est repris d'abord, le reste sur `available`,
+  qui peut passer sous zéro (dette). Une commande jamais créditée ne donne aucune ligne. Idempotent par
+  opération de remboursement. Les remboursements avant livraison (annulation, expiration, échec de
+  livraison) ne touchent pas le portefeuille : rien n'avait été crédité.
+  Lecture : `debt_minor` dans le portefeuille vendeur ; `GET /v1/admin/shop/seller-wallets?negative=true`
+  (admin, support ou service) liste les boutiques en dette, la plus endettée d'abord, avec la dette totale.
+- Pourquoi : sans reprise, un acheteur remboursé laisserait le vendeur avec l'argent ; le solde négatif
+  (décision de l'utilisateur) évite de bloquer ou de perdre un remboursement quand le vendeur a déjà retiré.
+- Alternatives écartées : reprise au règlement du remboursement (fenêtre de retrait) ; refuser le
+  remboursement si le solde est insuffisant ; reprise sur la commission seule.
+- Source : Utilisateur (prorata, solde négatif, liste admin) ; Agent (à valider) pour le moment de la reprise.
+- Impact : module `wallet`, finance (`decide`), router admin, lifespan.
+- Vérifié : tests unitaires et requêtes de dette sur PostgreSQL 16 jetable (Docker).
+
+### D-091 — Retraits vendeur via DiddiPay (portefeuille vendeur, lot W4)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W4
+- Décision : le vendeur configure un bénéficiaire par boutique (réseau `orange|wave|mtn|moov` et numéro
+  international), demande un devis (frais et minimum propres à Shop : `DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF`
+  5000, `DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF` 0, validité 900 s), puis confirme avec une `Idempotency-Key`.
+  Shop RÉSERVE l'argent (available vers reserved, une transaction, refus si `available` insuffisant, donc
+  si négatif) AVANT d'appeler DiddiPay `POST /payouts` (`beneficiary_destination` mobile money, montant
+  net des frais, `business_reference` `diddishop:shop:{shop}:withdrawal:{id}`, clé = clé de la demande).
+  Un refus 4xx définitif (hors 401/403/408/425/429) rend la réserve tout de suite ; un résultat inconnu
+  (5xx, délai, 401/403) laisse la réserve et passe en `processing` : une boucle (60 s) relit le payout
+  par `business_reference` et, s'il n'existe pas (404), le recrée avec la MÊME clé. Le callback
+  `payout.<statut>` (même route signée que les paiements) solde ou rend la réserve, une seule fois ;
+  un statut final contradictoire est refusé ; `disputed` garde l'argent réservé pour un humain. Retrait
+  bloqué (409 `WITHDRAWAL_BLOCKED_BY_CLAIM`) tant qu'une réclamation est ouverte sur une commande déjà
+  créditée à la boutique (V1, décision de l'utilisateur).
+- Différences avec DiddiFood : Shop envoie `beneficiary_destination` (DiddiPay l'exige hors local/test,
+  Food ne l'envoie pas) ; un 404 à la relecture recrée le payout au lieu de réessayer sans fin ; un refus
+  définitif rend la réserve sans attendre.
+- Pourquoi : un retrait lent, perdu ou refusé ne doit jamais laisser le vendeur dépenser deux fois, ni
+  bloquer son argent pour toujours.
+- Alternatives écartées : appeler DiddiPay avant de réserver ; frais repris de DiddiPay (il n'en a pas) ;
+  laisser tout échec en `processing` (argent bloqué).
+- Source : Utilisateur (frais et minimum propres à Shop, blocage par réclamation dès la V1) ; Agent (à valider)
+  pour la relecture avec recréation et le refus définitif immédiat.
+- Impact : module `wallet` (domaine, infra SQL et mémoire, `withdrawals.py`, routes), adaptateur DiddiPay,
+  webhook DiddiPay, réclamations (`list_open_order_ids`), lifespan (boucle, `workers/periodic.py` identique
+  à celui du lot B), migration `0004_seller_withdrawals`, scopes `diddipay:payouts:read|write`.
+- Vérifié : tests unitaires ; sur PostgreSQL 16 jetable (Docker) : 6 retraits de 5000 en parallèle sur
+  10000 = exactement 2 réservés, 6 envois de la même clé = 1 réservation ; migration montée, descendue,
+  remontée. Non vérifié : contre le vrai DiddiPay (tickets 323 et 324 en attente).
+
+### D-092 — Rattrapage des commandes déjà livrées (portefeuille vendeur, lot W7)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W7
+- Décision : une commande d'exploitation, jamais lancée au démarrage (`python -m app_base.ops.backfill_seller_wallets`,
+  simulation par défaut, `--apply` pour écrire), crédite les boutiques pour les commandes livrées avant le
+  portefeuille. Elle lit les commandes `DELIVERED`, `DISPUTED` et `CLOSED` ; ne retient que les vraies livraisons
+  (`delivered_at` ou étape `DELIVERED` dans l'historique : une commande `CLOSED` après retour ou échec n'en est
+  pas une) ; construit une fois le snapshot manquant avec la commission en vigueur au lancement (marqué
+  `backfilled`) puis crédite par la même ligne idempotente qu'une livraison en direct : relancer ne crédite rien
+  deux fois. Remboursées (`REFUNDED`, `REFUND_PENDING`) ou jamais payées : ignorées. Partiellement remboursées :
+  non créditées, listées dans `needs_review` pour décision humaine. Le délai de retenue part de la date de
+  livraison : une vieille livraison est créditée en `available`. Une réclamation ouverte n'empêche pas le crédit :
+  le blocage des retraits (D-091) la couvre.
+- Pourquoi : sans rattrapage, les vendeurs déjà livrés avant le déploiement n'auraient aucun solde.
+- Alternatives écartées : rattrapage au démarrage (risque de crédit non voulu, non relisible) ; deviner le montant
+  d'une commande partiellement remboursée ; recalculer avec la commission de chaque jour passé (inconnue).
+- Source : Utilisateur (rattrapage demandé) ; Agent (à valider) pour le traitement des cas partiels.
+- Impact : module `wallet` (`backfill.py`), commande `app_base/ops`, liste paginée des commandes (`list_page`).
+- Vérifié : tests unitaires et, sur PostgreSQL 16 jetable (Docker), simulation sans écriture, application
+  (12 600 F pour 2 commandes sur 4), relance sans double crédit.

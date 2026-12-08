@@ -48,3 +48,6 @@ class ClaimRepository:
 
     async def get_for_order(self, order_id: str) -> Claim | None:
         raise NotImplementedError
+
+    async def list_open_order_ids(self) -> list[str]:
+        raise NotImplementedError

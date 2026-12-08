@@ -166,9 +166,19 @@ class Settings(BaseSettings):
     rewards_facts_interval_seconds: int = 5
     # Delivered facts are kept this many days, then purged. They are only a delivery queue.
     rewards_facts_retention_days: int = 14
+    # Hours a delivered order's earnings wait in `pending` before the seller can withdraw them.
+    # 0 (V1): withdrawable at once. Raise it to start holding funds (V2).
+    seller_funds_hold_hours: int = Field(default=0, ge=0)
+    # Seller withdrawals. The fee and the minimum are Shop's own (DiddiPay charges the caller none).
+    seller_min_withdrawal_xof: int = Field(default=5_000, gt=0)
+    seller_withdrawal_fee_xof: int = Field(default=0, ge=0)
+    seller_withdrawal_quote_ttl_seconds: int = Field(default=900, ge=60, le=86_400)
+    # Period of the loop that reads unfinished payouts back from DiddiPay. 0 turns it off.
+    withdrawal_reconciliation_interval_seconds: int = 60
     seller_release_delay_hours: int = 72
     seller_release_enabled: bool = False
-    seller_commission_bps: int = 1000
+    # Commission on the items of an order, in basis points (1000 = 10 %). Frozen on each order.
+    seller_commission_bps: int = Field(default=1000, ge=0, le=10000)
 
     def validate_external_configuration(self) -> None:
         """Fail closed for non-development deployments without exposing secrets."""

@@ -3,6 +3,8 @@ SERVICE_SCOPES: dict[str, tuple[str, ...]] = {
         "diddipay:payment-intents:read",
         "diddipay:payment-intents:write",
         "diddipay:payment-intents:refund",
+        "diddipay:payouts:read",
+        "diddipay:payouts:write",
     ),
     "diddisend": (
         "diddisend:deliveries:quote",

@@ -14,6 +14,7 @@ from app_base.modules.claims.domain import Claim, ClaimDecision, ClaimStatus
 SUPPORTED_REFUND_METHODS = {"wave", "mtn_momo", "orange_money"}
 logger = logging.getLogger("diddi_shop.finance")
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
+from app_base.modules.orders.domain.financial import seller_net_minor
 from app_base.modules.rewards.application import RewardsService
 from app_base.shared_kernel.money import ceil_xof, floor_available_xof
 
@@ -40,6 +41,7 @@ class FinanceService:
         seller_release_enabled: bool = False,
         rewards: RewardsService | None = None,
         claim_window_hours: int = 72,
+        wallet=None,
     ):
         self.orders = orders
         self.claims = claims
@@ -49,6 +51,7 @@ class FinanceService:
         self.seller_release_enabled = seller_release_enabled
         self.rewards = rewards
         self.claim_window_hours = claim_window_hours
+        self.wallet = wallet
 
     async def cancel_after_delivery_closed(self, order_id: str, reason: str) -> Order:
         """Cancel an order whose DiddiSend delivery ended without a courier."""
@@ -243,6 +246,9 @@ class FinanceService:
                 claim.refund_reference_masked = f"****{str(refund_reference)[-4:]}" if refund_reference else None
                 claim.refunded_at = datetime.now(UTC) if claim.refund_status == "succeeded" else None
                 self._record_refund(order, refund, amount, claim.id)
+                if self.wallet is not None:
+                    # Taken back now, not when the refund settles: the seller must not withdraw it meanwhile.
+                    await self.wallet.reverse_for_refund(order, amount, operation)
                 settle = (amount, refund)
         else:
             if self.seller_release_enabled:
@@ -251,7 +257,7 @@ class FinanceService:
                 if order.metadata.get("release_operation") != operation:
                     await self.financial.release(
                         order.id,
-                        floor_available_xof(order.metadata.get("net_seller_minor", order.total_minor)),
+                        floor_available_xof(seller_net_minor(order)),
                         operation,
                     )
                     order.metadata["release_operation"] = operation
@@ -281,7 +287,7 @@ class FinanceService:
         if order.metadata.get("release_operation") != operation:
             await self.financial.release(
                 order.id,
-                floor_available_xof(order.metadata.get("net_seller_minor", order.total_minor)),
+                floor_available_xof(seller_net_minor(order)),
                 operation,
             )
             order.metadata["release_operation"] = operation

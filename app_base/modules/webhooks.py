@@ -118,6 +118,11 @@ async def diddipay_webhook(request: Request):
     inbox = request.app.state.processed_events
     if await inbox.seen("diddishop-diddipay", event.event_id):
         return {"status": "duplicate"}
+    if event.event_type.startswith("payout."):
+        # A seller withdrawal result, not an order payment.
+        await request.app.state.withdrawal_service.handle_payout_event(event.event_type, event.payload)
+        await inbox.mark("diddishop-diddipay", event, InMemoryProcessedEvents.hash_payload(event.payload))
+        return {"status": "processed"}
     order_service = request.app.state.order_service
     checkout_ids = set()
     order_ids = event.payload.get("order_ids")

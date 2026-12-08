@@ -9,6 +9,7 @@ from app_base.modules.cart.domain import CartRepository
 from app_base.modules.catalog.domain import ProductRepository
 from app_base.modules.checkout.domain import Checkout, CheckoutRepository, CheckoutStatus
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
+from app_base.modules.orders.domain.financial import build_financial_snapshot
 from app_base.modules.orders.domain.interfaces import OrderRepository
 from app_base.modules.rewards.application import RewardsService
 from app_base.modules.shops.domain import ShopRepository
@@ -71,6 +72,7 @@ class CheckoutApplicationService:
     shops: ShopRepository | None = None
     rewards: RewardsService | None = None
     seller_confirmation_hours: int = 24
+    seller_commission_bps: int = 1000
     diddisend_service_user_id: str = ""
     diddisend_sender_phone: str = ""
     diddisend_sender_email: str = ""
@@ -216,6 +218,12 @@ class CheckoutApplicationService:
                         -item["quantity"],
                         f"checkout:{checkout_id}:product:{item['product'].id}",
                     )
+                snapshot = build_financial_snapshot(
+                    items_total_minor=items_total,
+                    delivery_fee_minor=delivery_fee,
+                    discount_minor=reward_discount,
+                    commission_bps=self.seller_commission_bps,
+                )
                 order = Order(
                     id=order_id,
                     shop_id=shop_id,
@@ -226,6 +234,7 @@ class CheckoutApplicationService:
                         "items_total": items_total,
                         "delivery_fee": delivery_fee,
                         "rewards_discount_minor": reward_discount,
+                        "financial": snapshot.to_dict(),
                         "rewards": self.rewards.to_metadata(reward_reservation) if reward_reservation else None,
                         "lines": [
                             {

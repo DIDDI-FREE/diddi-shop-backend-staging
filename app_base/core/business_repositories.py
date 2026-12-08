@@ -235,6 +235,14 @@ class SqlOrderRepository:
             )
             return [Order(**_load(row.payload)) for row in result.scalars()]
 
+    async def list_page(self, *, statuses, after_id=None, limit=200) -> list[Order]:
+        query = select(OrderRecord).where(OrderRecord.fulfillment_status.in_([s.value for s in statuses]))
+        if after_id is not None:
+            query = query.where(OrderRecord.id > after_id)
+        async with self.factory() as session:
+            result = await session.execute(query.order_by(OrderRecord.id).limit(limit))
+            return [Order(**_load(row.payload)) for row in result.scalars()]
+
 
 class SqlClaimRepository:
     def __init__(self, factory: async_sessionmaker[AsyncSession]):
@@ -268,6 +276,11 @@ class SqlClaimRepository:
             )
             row = result.scalars().first()
             return Claim(**_load(row.payload)) if row else None
+
+    async def list_open_order_ids(self) -> list[str]:
+        async with self.factory() as session:
+            result = await session.execute(select(ClaimRecord.order_id).where(ClaimRecord.status == "open"))
+            return list(result.scalars())
 
 
 class SqlDeliveryRepository:

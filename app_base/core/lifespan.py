@@ -52,6 +52,9 @@ from app_base.modules.rewards.facts_store import SqlRewardFactStore
 from app_base.modules.shops.application import ShopService
 from app_base.modules.shops.infra import InMemoryShopRepository
 from app_base.modules.support.application import SupportContextService
+from app_base.modules.wallet.application import SellerWalletService
+from app_base.modules.wallet.infra import InMemoryWalletRepository, SqlWalletRepository
+from app_base.modules.wallet.withdrawals import WithdrawalService
 from app_base.workers.in_memory_inbox import InMemoryProcessedEvents
 from app_base.workers.periodic import run_periodically
 from app_base.workers.refund_reconciliation import run_refund_reconciliation
@@ -97,6 +100,26 @@ async def lifespan(app: FastAPI):
         app.state.claim_repository = SqlClaimRepository(app.state.db_session_factory)
         app.state.delivery_repository = SqlDeliveryRepository(app.state.db_session_factory)
     app.state.shop_service = ShopService(app.state.shop_repository)
+    app.state.wallet_repository = (
+        InMemoryWalletRepository()
+        if app.state.settings.environment == "development"
+        else SqlWalletRepository(app.state.db_session_factory)
+    )
+    app.state.wallet_service = SellerWalletService(
+        app.state.wallet_repository,
+        app.state.shop_repository,
+        funds_hold_hours=app.state.settings.seller_funds_hold_hours,
+    )
+    app.state.withdrawal_service = WithdrawalService(
+        app.state.wallet_repository,
+        app.state.wallet_service,
+        app.state.integrations.diddipay,
+        app.state.claim_repository,
+        minimum_xof=app.state.settings.seller_min_withdrawal_xof,
+        fee_xof=app.state.settings.seller_withdrawal_fee_xof,
+        quote_ttl_seconds=app.state.settings.seller_withdrawal_quote_ttl_seconds,
+        reconciliation_interval_seconds=app.state.settings.withdrawal_reconciliation_interval_seconds or 60,
+    )
     app.state.catalog_service = CatalogService(
         app.state.product_repository,
         app.state.shop_repository,
@@ -115,6 +138,7 @@ async def lifespan(app: FastAPI):
         shops=app.state.shop_repository,
         rewards=app.state.rewards_service,
         seller_confirmation_hours=app.state.settings.order_seller_confirmation_hours,
+        seller_commission_bps=app.state.settings.seller_commission_bps,
         diddisend_service_user_id=app.state.settings.diddisend_service_user_id,
         diddisend_sender_phone=app.state.settings.diddisend_sender_phone,
         diddisend_sender_email=app.state.settings.diddisend_sender_email,
@@ -138,6 +162,7 @@ async def lifespan(app: FastAPI):
         seller_release_enabled=app.state.settings.seller_release_enabled,
         diddisend_sender_phone=app.state.settings.diddisend_sender_phone,
         diddisend_sender_email=app.state.settings.diddisend_sender_email,
+        wallet=app.state.wallet_service,
     )
     app.state.finance_service = FinanceService(
         app.state.order_service,
@@ -148,6 +173,7 @@ async def lifespan(app: FastAPI):
         seller_release_enabled=app.state.settings.seller_release_enabled,
         rewards=app.state.rewards_service,
         claim_window_hours=app.state.settings.claim_window_hours,
+        wallet=app.state.wallet_service,
     )
     app.state.communication_service = CommunicationService(app.state.integrations.diddicomms)
     app.state.audit_service = AuditService(
@@ -192,6 +218,10 @@ async def lifespan(app: FastAPI):
                 )
                 background.append(asyncio.create_task(run_periodically(
                     "expire-unpaid-orders", expiry.expire_unpaid, settings.expiry_sweep_interval_seconds)))
+            if settings.withdrawal_reconciliation_interval_seconds > 0:
+                background.append(asyncio.create_task(run_periodically(
+                    "reconcile-withdrawals", app.state.withdrawal_service.reconcile_due,
+                    settings.withdrawal_reconciliation_interval_seconds)))
         yield
     finally:
         for task in background:
