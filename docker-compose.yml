@@ -116,7 +116,7 @@ services:
     # ports:
     #   - "${DIDDI_SHOP_DOCS_PORT:-48182}:80"
     networks:
-      nginx-prixy-manager_default:
+      nginx-proxy-manager_default:
         aliases:
           - diddishop-docs
     restart: unless-stopped
