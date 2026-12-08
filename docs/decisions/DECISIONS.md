@@ -994,3 +994,16 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   amont tel quel au client.
 - Source : Agent (à valider) ; ticket 244.
 - Impact : `main.py`, `core/middleware.py`, tous les adaptateurs HTTP.
+### D-078 — Jetons opérateur et service sur les routes admin (ticket coord 246)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 246
+- Décision : le claim unique `role` (admin, backoffice, support, service) est
+  lu comme la liste `roles`. Un jeton qui porte un `aud` doit nommer DiddiShop
+  (`jwt_audience`, défaut `diddishop`) ; un jeton sans `aud` reste accepté
+  sans audience. La signature est toujours vérifiée en premier.
+- Pourquoi : les jetons DiddiFreeID des opérateurs et des services n'étaient
+  pas reconnus (403 / 401), donc personne ne pouvait décider une réclamation.
+- Alternatives écartées : désactiver la vérification d'audience pour tous les
+  jetons ; accepter n'importe quel `aud`.
+- Source : Agent (à valider) ; zone critique approuvée par l'utilisateur.
+- Impact : `core/auth_deps.py`, routes admin, claims, livraison, commandes.

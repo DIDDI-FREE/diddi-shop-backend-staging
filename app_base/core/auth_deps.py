@@ -28,8 +28,13 @@ def actor_from_claims(claims: dict[str, Any]) -> Actor:
         claims.get("actor_type", "user")
     )
     roles = set(claims.get("roles", [])) if isinstance(claims.get("roles", []), list) else set()
+    # DiddiFreeID operator and service tokens carry a single ``role`` claim.
+    if isinstance(claims.get("role"), str):
+        roles.add(claims["role"])
     if roles & {"admin", "support", "backoffice"}:
         actor_type = "admin" if "admin" in roles or "backoffice" in roles else "support"
+    elif "service" in roles:
+        actor_type = "service"
     raw_scopes = claims.get("scope", claims.get("scp", ""))
     scopes = frozenset(raw_scopes if isinstance(raw_scopes, list) else str(raw_scopes).split())
     return Actor(subject=subject, actor_type=actor_type, scopes=scopes)
@@ -91,6 +96,15 @@ class JwtVerifier:
             raise HTTPException(status_code=401, detail="Invalid DiddiFreeID token") from exc
 
 
+def _token_has_audience(token: str) -> bool:
+    """Only decides which audience to enforce; never trusts the claims."""
+    try:
+        claims = jwt.decode(token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return False
+    return bool(claims.get("aud"))
+
+
 async def current_actor(
     request: Request,
     authorization: str | None = Header(default=None),
@@ -102,9 +116,14 @@ async def current_actor(
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Bearer token required")
     verifier: JwtVerifier = request.app.state.jwt_verifier
-    # DiddiFreeID user access tokens currently carry iss/sub/exp but no aud.
-    # Audience validation remains explicit for service-to-service routes below.
-    return await verifier.verify(authorization.removeprefix("Bearer ").strip(), audience=None)
+    token = authorization.removeprefix("Bearer ").strip()
+    # DiddiFreeID user access tokens carry iss/sub/exp but no aud, so no audience
+    # is checked for them. A token that does carry an aud (a service token) must
+    # name DiddiShop: the signature is still fully verified by ``verify``.
+    audience = None
+    if _token_has_audience(token):
+        audience = request.app.state.settings.jwt_audience or "diddishop"
+    return await verifier.verify(token, audience=audience)
 
 
 async def current_service_actor(
