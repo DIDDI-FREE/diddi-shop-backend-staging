@@ -225,6 +225,9 @@ valeurs existantes.
 - Corps : `{ "file_id": string }` non vide.
 - DiddiShop confirme le fichier auprès de DiddiFiles, vérifie le `purpose`
   `diddishop_product_image`, puis attache le fichier.
+- Le `file_id` doit avoir été émis par l'`upload-session` de **ce** produit
+  (16 sessions en attente au plus) ; sinon `409 CONFLICT`. Un fichier d'un autre
+  vendeur ou inconnu est donc refusé (ticket 249).
 - Réponse : `ProductResponse`.
 - Maximum local : `8` photos par produit. La confirmation DiddiFiles et le
   `purpose=diddishop_product_image` restent obligatoires.

@@ -1022,3 +1022,17 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Agent (à valider) ; ticket 247.
 - Impact : delivery, finance, webhooks, contrat DiddiSend. Le PIN de retrait
   (`pickup_pin`) n'est pas conservé : à traiter si DiddiSend l'exige.
+### D-081 — Une photo doit venir d'une upload-session du même produit (ticket coord 249)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 249
+- Décision : DiddiShop mémorise sur le produit les `file_id` émis par ses
+  upload-sessions (`pending_photo_file_ids`, 16 au plus) et n'attache une photo
+  que si son `file_id` y figure. Refus : 409 CONFLICT.
+- Pourquoi : DiddiFiles ne connaît que l'identité technique de DiddiShop et ne
+  renvoie ni propriétaire ni métadonnées ; un vendeur pouvait attacher le
+  fichier d'un autre.
+- Alternatives écartées : demander à DiddiFiles le `product_id` (non exposé) ;
+  table dédiée avec migration (inutile, le produit est stocké en JSON).
+- Source : Agent (à valider) ; ticket 249.
+- Impact : catalogue. Un fichier téléversé avant ce correctif et pas encore
+  attaché doit être renvoyé via une nouvelle upload-session.
