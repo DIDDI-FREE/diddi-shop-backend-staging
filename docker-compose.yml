@@ -122,6 +122,7 @@ services:
     restart: unless-stopped
 
 networks:
+  default:
   nginx-proxy-manager_default:
     external: true
 volumes:
