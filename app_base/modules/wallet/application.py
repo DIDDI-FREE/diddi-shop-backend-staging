@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime, timedelta
 
 from app_base.core.errors import ConflictError, NotFoundError
 from app_base.modules.orders.domain.entities import Order
@@ -12,6 +13,19 @@ from app_base.modules.wallet.domain import (
 )
 
 logger = logging.getLogger("diddi_shop.wallet")
+
+
+def delivered_at_of(order: Order) -> datetime | None:
+    """When the order was delivered: a datetime in memory, an ISO string once stored."""
+    value = order.metadata.get("delivered_at")
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+    return None
 
 
 def earning_key(order_id: str) -> str:
@@ -28,10 +42,11 @@ class SellerWalletService:
         self.shops = shops
         self.funds_hold_hours = funds_hold_hours
 
-    async def credit_delivered_order(self, order: Order) -> WalletEntry | None:
+    async def credit_delivered_order(self, order: Order, *, now: datetime | None = None) -> WalletEntry | None:
         """Credit the seller's share once the order is delivered (idempotent on the order).
 
-        With no hold delay the money is withdrawable at once; with one, it waits in `pending`.
+        With no hold delay the money is withdrawable at once; with one, it waits in `pending` until
+        `delivered_at` + the delay (an old delivery, credited late, is already past it).
         An order without a financial snapshot is never credited with a guessed amount: it is
         logged, and the one-off backfill (lot W7) will credit it.
         """
@@ -45,7 +60,8 @@ class SellerWalletService:
         if shop is None:
             logger.error("wallet.credit_skipped_unknown_shop", extra={"order_id": order.id, "shop_id": order.shop_id})
             return None
-        held = self.funds_hold_hours > 0
+        delivered_at = delivered_at_of(order) or (now or datetime.now(UTC))
+        held = self.funds_hold_hours > 0 and delivered_at + timedelta(hours=self.funds_hold_hours) > (now or datetime.now(UTC))
         net = snapshot.seller_net_minor
         return await self.repository.apply_entry(
             order.shop_id,

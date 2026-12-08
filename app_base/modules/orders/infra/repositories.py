@@ -1,4 +1,4 @@
-from app_base.modules.orders.domain.entities import Order
+from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
 
 
 class InMemoryOrderRepository:
@@ -18,3 +18,10 @@ class InMemoryOrderRepository:
 
     async def list_for_shop(self, shop_id: str) -> list[Order]:
         return [order for order in self._orders.values() if order.shop_id == shop_id]
+
+    async def list_page(
+        self, *, statuses: list[FulfillmentStatus], after_id: str | None = None, limit: int = 200
+    ) -> list[Order]:
+        wanted = set(statuses)
+        rows = sorted((o for o in self._orders.values() if o.fulfillment_status in wanted), key=lambda o: o.id)
+        return [o for o in rows if after_id is None or o.id > after_id][:limit]

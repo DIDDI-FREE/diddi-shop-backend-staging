@@ -1075,3 +1075,24 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Vérifié : tests unitaires ; sur PostgreSQL 16 jetable (Docker) : 6 retraits de 5000 en parallèle sur
   10000 = exactement 2 réservés, 6 envois de la même clé = 1 réservation ; migration montée, descendue,
   remontée. Non vérifié : contre le vrai DiddiPay (tickets 323 et 324 en attente).
+
+### D-092 — Rattrapage des commandes déjà livrées (portefeuille vendeur, lot W7)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W7
+- Décision : une commande d'exploitation, jamais lancée au démarrage (`python -m app_base.ops.backfill_seller_wallets`,
+  simulation par défaut, `--apply` pour écrire), crédite les boutiques pour les commandes livrées avant le
+  portefeuille. Elle lit les commandes `DELIVERED`, `DISPUTED` et `CLOSED` ; ne retient que les vraies livraisons
+  (`delivered_at` ou étape `DELIVERED` dans l'historique : une commande `CLOSED` après retour ou échec n'en est
+  pas une) ; construit une fois le snapshot manquant avec la commission en vigueur au lancement (marqué
+  `backfilled`) puis crédite par la même ligne idempotente qu'une livraison en direct : relancer ne crédite rien
+  deux fois. Remboursées (`REFUNDED`, `REFUND_PENDING`) ou jamais payées : ignorées. Partiellement remboursées :
+  non créditées, listées dans `needs_review` pour décision humaine. Le délai de retenue part de la date de
+  livraison : une vieille livraison est créditée en `available`. Une réclamation ouverte n'empêche pas le crédit :
+  le blocage des retraits (D-091) la couvre.
+- Pourquoi : sans rattrapage, les vendeurs déjà livrés avant le déploiement n'auraient aucun solde.
+- Alternatives écartées : rattrapage au démarrage (risque de crédit non voulu, non relisible) ; deviner le montant
+  d'une commande partiellement remboursée ; recalculer avec la commission de chaque jour passé (inconnue).
+- Source : Utilisateur (rattrapage demandé) ; Agent (à valider) pour le traitement des cas partiels.
+- Impact : module `wallet` (`backfill.py`), commande `app_base/ops`, liste paginée des commandes (`list_page`).
+- Vérifié : tests unitaires et, sur PostgreSQL 16 jetable (Docker), simulation sans écriture, application
+  (12 600 F pour 2 commandes sur 4), relance sans double crédit.
