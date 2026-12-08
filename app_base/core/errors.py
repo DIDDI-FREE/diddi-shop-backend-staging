@@ -13,6 +13,11 @@ class ConflictError(DiddiShopError):
     code = "CONFLICT"
 
 
+class ForbiddenError(DiddiShopError):
+    code = "FORBIDDEN"
+    status_code = 403
+
+
 class NotFoundError(DiddiShopError):
     code = "NOT_FOUND"
     status_code = 404

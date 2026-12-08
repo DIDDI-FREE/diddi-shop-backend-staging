@@ -126,6 +126,17 @@ async def current_actor(
     return await verifier.verify(token, audience=audience)
 
 
+async def optional_actor(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_actor_id: str | None = Header(default=None),
+) -> Actor | None:
+    """Like ``current_actor`` but anonymous callers get ``None`` (public reads)."""
+    if request.app.state.settings.environment != "development" and not authorization:
+        return None
+    return await current_actor(request, authorization, x_actor_id)
+
+
 async def current_service_actor(
     request: Request,
     authorization: str | None = Header(default=None),
