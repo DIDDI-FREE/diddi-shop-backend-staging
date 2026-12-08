@@ -88,8 +88,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    ports:
-      - "${DIDDI_SHOP_API_PORT:-48180}:8000"
+    # ports:
+    #   - "${DIDDI_SHOP_API_PORT:-48180}:8000"
+    networks:
+      nginx-proxy-manager_default:
+        aliases:
+          = diddishop-api
     healthcheck:
       test:
         - CMD
@@ -109,9 +113,16 @@ services:
       dockerfile: Dockerfile.docs
     environment:
       DOCS_PUBLIC_ENABLED: ${DOCS_PUBLIC_ENABLED:-false}
-    ports:
-      - "${DIDDI_SHOP_DOCS_PORT:-48182}:80"
+    # ports:
+    #   - "${DIDDI_SHOP_DOCS_PORT:-48182}:80"
+    networks:
+      nginx-prixy-manager_default:
+        aliases:
+          - diddishop-docs
     restart: unless-stopped
 
+networks:
+  nginx-proxy-manager_default:
+    external: true
 volumes:
   diddishop-postgres:
