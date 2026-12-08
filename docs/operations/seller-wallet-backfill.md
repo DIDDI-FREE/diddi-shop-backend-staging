@@ -4,8 +4,8 @@
 personne qui exploite le service. Jamais au démarrage. Rien n'est écrit sans `--apply`.
 
 ```text
-python -m app_base.ops.backfill_seller_wallets            # simulation
-python -m app_base.ops.backfill_seller_wallets --apply    # écriture
+python -m app_base.workers.backfill_seller_wallets            # simulation
+python -m app_base.workers.backfill_seller_wallets --apply    # écriture
 ```
 
 La commande utilise `DIDDI_SHOP_DATABASE_URL`, `DIDDI_SHOP_SELLER_COMMISSION_BPS` et

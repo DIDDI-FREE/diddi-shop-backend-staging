@@ -2,8 +2,8 @@
 import pytest
 
 from app_base.core.auth_deps import Actor
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from tests.test_payment_webhook_sql import payment_event, signed_post, webhook_api
 
 

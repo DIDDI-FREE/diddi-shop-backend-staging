@@ -6,7 +6,10 @@ import pytest
 from starlette.requests import Request
 
 from app_base.core.webhook_auth import require_webhook_signature
-from app_base.modules.webhooks import _normalize_diddipay_event, _normalize_diddisend_event
+from app_base.modules.webhooks.presentation.router import (
+    _normalize_diddipay_event,
+    _normalize_diddisend_event,
+)
 
 
 def test_diddipay_envelope_is_normalized_from_business_reference():

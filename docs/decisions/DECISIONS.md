@@ -1235,7 +1235,7 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 ### D-092 — Rattrapage des commandes déjà livrées (portefeuille vendeur, lot W7)
 - Date : 2026-12-08
 - Phase / sous-lot : portefeuille vendeur W7
-- Décision : une commande d'exploitation, jamais lancée au démarrage (`python -m app_base.ops.backfill_seller_wallets`,
+- Décision : une commande d'exploitation, jamais lancée au démarrage (`python -m app_base.workers.backfill_seller_wallets`,
   simulation par défaut, `--apply` pour écrire), crédite les boutiques pour les commandes livrées avant le
   portefeuille. Elle lit les commandes `DELIVERED`, `DISPUTED` et `CLOSED` ; ne retient que les vraies livraisons
   (`delivered_at` ou étape `DELIVERED` dans l'historique : une commande `CLOSED` après retour ou échec n'en est
@@ -1249,6 +1249,37 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Alternatives écartées : rattrapage au démarrage (risque de crédit non voulu, non relisible) ; deviner le montant
   d'une commande partiellement remboursée ; recalculer avec la commission de chaque jour passé (inconnue).
 - Source : Utilisateur (rattrapage demandé) ; Agent (à valider) pour le traitement des cas partiels.
-- Impact : module `wallet` (`backfill.py`), commande `app_base/ops`, liste paginée des commandes (`list_page`).
+- Impact : module `wallet` (`backfill.py`), commande `app_base/workers`, liste paginée des commandes (`list_page`).
 - Vérifié : tests unitaires et, sur PostgreSQL 16 jetable (Docker), simulation sans écriture, application
   (12 600 F pour 2 commandes sur 4), relance sans double crédit.
+### D-083 — Arborescence alignée sur le squelette de service
+- Date : 2026-12-03
+- Phase / sous-lot : suite du ticket coord 235 (étape 6 de ADOPTING.md)
+- Décision : chaque module suit `domain/entities.py`, `application/{ports,use_cases}.py`,
+  `infra/repositories.py`, `presentation/{router,schemas}.py` ; `finance` et `webhooks`
+  deviennent des modules ; `core/observability` devient un package ;
+  `shared_kernel/contracts/events.py` devient `shared_kernel/events/contracts.py` ;
+  `core/outbox.py` devient `shared_kernel/events/outbox.py` ; `workers/outbox_worker.py`
+  devient `workers/outbox_publisher.py`. Déplacements purs, sans changement de comportement.
+- Pourquoi : suivre le squelette au maximum ; le garde-fou ne voyait pas les fichiers à plat.
+- Alternatives écartées : mettre l'outbox pur dans `shared_kernel/infra/events/` (la couche
+  application l'importe, ce qui créerait des violations) ; copier tout le squelette
+  (observabilité, erreurs, idempotence) en même temps (changement de comportement,
+  ticket séparé).
+- Source : Utilisateur (« suivre l'exemple du squelette au maximum »).
+- Impact : tous les imports. OpenAPI identique, 261 tests, baseline ruff de 13 à 4 erreurs,
+  baseline architecture de 1 à 2 lignes (observability lit la corrélation).
+
+### D-093 — Les modules portefeuille et faits Rewards suivent l'architecture du squelette
+- Date : 2026-12-08
+- Phase / sous-lot : intégration des branches (garde d'architecture de la branche 235 et réorganisation en couches)
+- Décision : le portefeuille vendeur (`modules/wallet`) et les faits Rewards (`modules/rewards`) sont rangés en
+  `domain / application / infra / presentation`. Le métier n'importe ni `httpx`, ni `sqlalchemy`, ni `fastapi` :
+  les erreurs HTTP de DiddiPay et de Rewards passent par une exception du port (`PayoutGatewayError`,
+  `RewardsServiceError`), levée par l'adaptateur (`integrations/payout_gateway.py`, `integrations/diddirewards.py`).
+  La commande de rattrapage vit dans `workers/` (seul endroit, avec `core/`, où les réglages se lisent).
+  Aucune règle de la garde ni de ruff n'a été assouplie ; la baseline n'a pas changé.
+- Pourquoi : la garde d'architecture refusait le code neuf (10 erreurs ruff et un test) dès que la branche 235 était fusionnée.
+- Alternatives écartées : ajouter des exceptions ou des lignes à la baseline ; ignorer `TID251` pour ces fichiers.
+- Source : Utilisateur (« se conformer d'abord à l'architecture en place, c'est absolu ») ; Agent pour l'exécution.
+- Impact : modules `wallet`, `rewards`, adaptateurs DiddiPay et Rewards, lifespan, tests (imports, `PayoutGatewayError`).

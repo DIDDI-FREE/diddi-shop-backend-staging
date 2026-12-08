@@ -4,15 +4,14 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app_base.core.errors import ConflictError
-from app_base.core.outbox import OutboxMessage, append_outbox, new_outbox_message
-from app_base.modules.cart.domain import CartRepository
-from app_base.modules.catalog.domain import ProductRepository
-from app_base.modules.checkout.domain import Checkout, CheckoutRepository, CheckoutStatus
+from app_base.modules.cart.domain.entities import CartRepository
+from app_base.modules.catalog.domain.entities import ProductRepository
+from app_base.modules.checkout.domain.entities import Checkout, CheckoutRepository, CheckoutStatus
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
 from app_base.modules.orders.domain.financial import build_financial_snapshot
 from app_base.modules.orders.domain.interfaces import OrderRepository
-from app_base.modules.rewards.application import RewardsService
-from app_base.modules.shops.domain import ShopRepository
+from app_base.modules.rewards.application.use_cases import RewardsService
+from app_base.modules.shops.domain.entities import ShopRepository
 from app_base.shared_kernel.contracts.payments import (
     DEFAULT_PAYMENT_RETURN_URL,
     PaymentReturnOptions,
@@ -20,6 +19,7 @@ from app_base.shared_kernel.contracts.payments import (
     require_payment_return,
     valid_customer_phone,
 )
+from app_base.shared_kernel.events.outbox import OutboxMessage, append_outbox, new_outbox_message
 from app_base.shared_kernel.money import ceil_xof
 
 logger = logging.getLogger(__name__)

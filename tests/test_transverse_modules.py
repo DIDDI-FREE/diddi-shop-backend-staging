@@ -1,9 +1,9 @@
 import pytest
 
-from app_base.modules.audit.application import AuditService
-from app_base.modules.comms.application import CommunicationService
-from app_base.modules.rewards.application import RewardsService
-from app_base.modules.support.application import SupportContextService
+from app_base.modules.audit.application.use_cases import AuditService
+from app_base.modules.comms.application.use_cases import CommunicationService
+from app_base.modules.rewards.application.use_cases import RewardsService
+from app_base.modules.support.application.use_cases import SupportContextService
 from app_base.shared_kernel.contracts.rewards import RewardQuote, RewardReservation
 
 

@@ -171,15 +171,17 @@ def test_baseline_only_shrinks() -> None:
 
 def test_standard_tree_exists() -> None:
     """Rule 17: the fixed files of the skeleton are present."""
-    # The skeleton also expects core/observability/__init__.py, shared_kernel/events/contracts.py
-    # and shared_kernel/infra/events/{outbox,publisher}.py. DiddiShop keeps these elsewhere
-    # (core/observability.py, shared_kernel/contracts/events.py, core/outbox.py): clean-up later.
+    # The skeleton also expects shared_kernel/infra/events/{outbox,publisher}.py. DiddiShop keeps
+    # the pure outbox types in shared_kernel/events/outbox.py (application code imports them, so
+    # they cannot live in infra) and the SQL outbox in core/durable_stores.py: clean-up later.
     expected = [
         "main.py",
         "core/settings.py",
         "core/deps.py",
         "core/lifespan.py",
         "core/errors.py",
+        "core/observability/__init__.py",
+        "shared_kernel/events/contracts.py",
     ]
     missing = [name for name in expected if not (APP / name).exists()]
     assert not missing, missing

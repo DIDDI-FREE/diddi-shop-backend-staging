@@ -8,19 +8,19 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app_base.core.auth_deps import Actor, current_actor
 from app_base.core.platform_models import Base
 from app_base.core.settings import Settings
-from app_base.modules.claims.domain import ClaimDecision
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.claims.domain.entities import ClaimDecision
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.domain.financial import build_financial_snapshot
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
-from app_base.modules.wallet.application import SellerWalletService, earning_key
-from app_base.modules.wallet.domain import WalletEntryType
-from app_base.modules.wallet.infra import InMemoryWalletRepository, SqlWalletRepository
-from app_base.modules.wallet.router import admin_router
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
+from app_base.modules.wallet.application.use_cases import SellerWalletService, earning_key
+from app_base.modules.wallet.domain.entities import WalletEntryType
+from app_base.modules.wallet.infra.repositories import InMemoryWalletRepository, SqlWalletRepository
+from app_base.modules.wallet.presentation.router import admin_router
 
 
 class Financial:

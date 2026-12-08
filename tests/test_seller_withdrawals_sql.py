@@ -8,14 +8,14 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app_base.core.platform_models import Base
-from app_base.modules.wallet.domain import (
+from app_base.modules.wallet.domain.entities import (
     InsufficientBalance,
     WalletEntryType,
     Withdrawal,
     WithdrawalQuote,
     WithdrawalStatus,
 )
-from app_base.modules.wallet.infra import SqlWalletRepository
+from app_base.modules.wallet.infra.repositories import SqlWalletRepository
 
 POSTGRES_URL = os.getenv("DIDDI_SHOP_TEST_POSTGRES_URL", "")
 

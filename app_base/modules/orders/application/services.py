@@ -1,10 +1,10 @@
 from app_base.core.errors import NotFoundError
-from app_base.core.outbox import OutboxMessage, append_outbox, new_outbox_message
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.domain.financial import snapshot_of
 from app_base.modules.orders.domain.interfaces import OrderRepository
-from app_base.modules.rewards.application import RewardsService
-from app_base.modules.rewards.facts import RewardFactReporter
+from app_base.modules.rewards.application.facts import RewardFactReporter
+from app_base.modules.rewards.application.use_cases import RewardsService
+from app_base.shared_kernel.events.outbox import OutboxMessage, append_outbox, new_outbox_message
 from app_base.shared_kernel.money import ceil_xof
 
 

@@ -1,4 +1,5 @@
 from app_base.integrations.base import ServiceAdapter
+from app_base.modules.rewards.application.ports import RewardsServiceError
 from app_base.shared_kernel.contracts.rewards import RewardQuote, RewardReservation
 from app_base.shared_kernel.money import normalize_money_tree
 
@@ -14,7 +15,8 @@ class DiddiRewardsAdapter(ServiceAdapter):
             headers={"Idempotency-Key": fact_id},
             json=fact,
         )
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise RewardsServiceError(response.status_code)
         return response.json()
 
     async def quote(self, payload: dict) -> RewardQuote:

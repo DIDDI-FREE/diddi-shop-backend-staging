@@ -11,13 +11,15 @@ from fastapi.testclient import TestClient
 from app_base.core.auth_deps import Actor, current_actor
 from app_base.core.errors import ConflictError
 from app_base.core.settings import Settings
-from app_base.modules.claims.domain import Claim
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
-from app_base.modules.wallet.application import SellerWalletService, earning_key
-from app_base.modules.wallet.domain import WalletEntryType, WithdrawalStatus
-from app_base.modules.wallet.errors import (
+from app_base.modules.claims.domain.entities import Claim
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
+from app_base.modules.wallet.application.ports import PayoutGatewayError
+from app_base.modules.wallet.application.use_cases import SellerWalletService, earning_key
+from app_base.modules.wallet.application.withdrawals import WithdrawalService
+from app_base.modules.wallet.domain.entities import WalletEntryType, WithdrawalStatus
+from app_base.modules.wallet.domain.errors import (
     BeneficiaryNotConfigured,
     IdempotencyKeyReused,
     InsufficientWalletBalance,
@@ -31,22 +33,16 @@ from app_base.modules.wallet.errors import (
     WithdrawalQuoteExpired,
     WithdrawalQuoteMismatch,
 )
-from app_base.modules.wallet.infra import InMemoryWalletRepository
-from app_base.modules.wallet.router import router as wallet_router
-from app_base.modules.wallet.withdrawals import WithdrawalService
-from app_base.modules.webhooks import router as webhooks_router
+from app_base.modules.wallet.infra.repositories import InMemoryWalletRepository
+from app_base.modules.wallet.presentation.router import router as wallet_router
+from app_base.modules.webhooks.presentation.router import router as webhooks_router
 from app_base.workers.in_memory_inbox import InMemoryProcessedEvents
 
 PHONE = "+2250700000000"
 
 
 def _http_error(status):
-    request = httpx.Request("POST", "https://pay.example/payouts")
-    try:
-        httpx.Response(status, request=request).raise_for_status()
-    except httpx.HTTPStatusError as exc:
-        return exc
-    raise AssertionError("not an error status")
+    return PayoutGatewayError(status)
 
 
 class Gateway:

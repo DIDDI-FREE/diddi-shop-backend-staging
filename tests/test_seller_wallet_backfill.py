@@ -10,11 +10,11 @@ from app_base.core.platform_models import Base
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.domain.financial import build_financial_snapshot, snapshot_of
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
-from app_base.modules.wallet.application import SellerWalletService, earning_key
-from app_base.modules.wallet.backfill import WalletBackfillService
-from app_base.modules.wallet.infra import InMemoryWalletRepository
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
+from app_base.modules.wallet.application.backfill import WalletBackfillService
+from app_base.modules.wallet.application.use_cases import SellerWalletService, earning_key
+from app_base.modules.wallet.infra.repositories import InMemoryWalletRepository
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 

@@ -67,15 +67,7 @@ max-complexity = 15
 "scripts/**" = ["TID251", "T20"]
 # baseline (standard section 9) - remove the line when fixed
 "app_base/core/settings.py" = ["C901"]
-"app_base/modules/cart/router.py" = ["TID251"]
-"app_base/modules/catalog/router.py" = ["TID251"]
-"app_base/modules/checkout/return_router.py" = ["TID251"]
-"app_base/modules/checkout/router.py" = ["TID251"]
-"app_base/modules/claims/router.py" = ["TID251"]
-"app_base/modules/delivery/router.py" = ["TID251"]
-"app_base/modules/shops/router.py" = ["TID251"]
-"app_base/modules/webhooks.py" = ["TID251"]
-"app_base/modules/finance.py" = ["E402"]
+"app_base/modules/finance/application/use_cases.py" = ["E402"]
 
 [tool.pytest.ini_options]
 markers = [

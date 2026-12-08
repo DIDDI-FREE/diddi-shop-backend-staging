@@ -15,21 +15,21 @@ from app_base.core.lifespan import lifespan
 from app_base.core.middleware import CorrelationMiddleware
 from app_base.modules.admin.presentation.router import router as admin_router
 from app_base.modules.campaigns.presentation.router import router as campaigns_router
-from app_base.modules.cart.router import router as cart_router
-from app_base.modules.catalog.router import router as catalog_router
-from app_base.modules.checkout.return_router import router as payment_return_router
-from app_base.modules.checkout.router import router as checkout_router
-from app_base.modules.claims.router import router as claims_router
+from app_base.modules.cart.presentation.router import router as cart_router
+from app_base.modules.catalog.presentation.router import router as catalog_router
+from app_base.modules.checkout.presentation.return_router import router as payment_return_router
+from app_base.modules.checkout.presentation.router import router as checkout_router
+from app_base.modules.claims.presentation.router import router as claims_router
 from app_base.modules.comms.presentation.router import router as comms_router
-from app_base.modules.delivery.router import router as delivery_router
+from app_base.modules.delivery.presentation.router import router as delivery_router
 from app_base.modules.observability.presentation.router import router as observability_router
 from app_base.modules.orders.presentation.router import router as orders_router
 from app_base.modules.rewards.presentation.router import router as rewards_router
-from app_base.modules.shops.router import router as shops_router
+from app_base.modules.shops.presentation.router import router as shops_router
 from app_base.modules.support.presentation.router import router as support_router
-from app_base.modules.wallet.router import admin_router as wallet_admin_router
-from app_base.modules.wallet.router import router as wallet_router
-from app_base.modules.webhooks import router as webhooks_router
+from app_base.modules.wallet.presentation.router import admin_router as wallet_admin_router
+from app_base.modules.wallet.presentation.router import router as wallet_router
+from app_base.modules.webhooks.presentation.router import router as webhooks_router
 
 logger = logging.getLogger("diddi_shop.api")
 

@@ -12,18 +12,18 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app_base.core.auth_deps import Actor, current_actor
 from app_base.core.errors import ConflictError, NotFoundError
 from app_base.core.platform_models import Base
-from app_base.modules.delivery.application import DeliveryService
-from app_base.modules.delivery.infra import InMemoryDeliveryRepository
+from app_base.modules.delivery.application.use_cases import DeliveryService
+from app_base.modules.delivery.infra.repositories import InMemoryDeliveryRepository
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.domain.financial import build_financial_snapshot
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
-from app_base.modules.wallet.application import SellerWalletService, earning_key
-from app_base.modules.wallet.domain import SellerWallet, WalletEntryType
-from app_base.modules.wallet.infra import InMemoryWalletRepository, SqlWalletRepository
-from app_base.modules.wallet.router import router as wallet_router
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
+from app_base.modules.wallet.application.use_cases import SellerWalletService, earning_key
+from app_base.modules.wallet.domain.entities import SellerWallet, WalletEntryType
+from app_base.modules.wallet.infra.repositories import InMemoryWalletRepository, SqlWalletRepository
+from app_base.modules.wallet.presentation.router import router as wallet_router
 
 
 def _order(order_id="o1", shop_id="shop", items=10_000, with_snapshot=True):

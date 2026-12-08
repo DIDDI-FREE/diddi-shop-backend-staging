@@ -3,8 +3,8 @@ import asyncio
 
 import pytest
 
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
@@ -141,7 +141,7 @@ async def test_background_loop_runs_the_sweep_and_survives_an_error():
 async def test_partial_claim_refund_settles_as_partially_refunded_and_updates_the_claim():
     from datetime import UTC, datetime
 
-    from app_base.modules.claims.domain import ClaimDecision
+    from app_base.modules.claims.domain.entities import ClaimDecision
 
     repo = InMemoryOrderRepository()
     order = Order("o1", "s1", "c1", 1000, fulfillment_status=FulfillmentStatus.DELIVERED,

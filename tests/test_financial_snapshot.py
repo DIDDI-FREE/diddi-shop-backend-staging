@@ -4,12 +4,12 @@ from pydantic import ValidationError
 
 from app_base.core.errors import ConflictError
 from app_base.core.settings import Settings
-from app_base.modules.cart.domain import CartLine
-from app_base.modules.cart.infra import InMemoryCartRepository
-from app_base.modules.catalog.domain import Product, ProductStatus
-from app_base.modules.catalog.infra import InMemoryProductRepository
+from app_base.modules.cart.domain.entities import CartLine
+from app_base.modules.cart.infra.repositories import InMemoryCartRepository
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
 from app_base.modules.checkout.application.checkout_service import CheckoutApplicationService
-from app_base.modules.checkout.infra import InMemoryCheckoutRepository
+from app_base.modules.checkout.infra.repositories import InMemoryCheckoutRepository
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
 from app_base.modules.orders.domain.financial import (
@@ -19,7 +19,7 @@ from app_base.modules.orders.domain.financial import (
     snapshot_of,
 )
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.rewards.application import RewardsService
+from app_base.modules.rewards.application.use_cases import RewardsService
 from app_base.shared_kernel.contracts.rewards import RewardQuote, RewardReservation
 from tests.test_checkout import Payment, Quote
 

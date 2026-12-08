@@ -5,11 +5,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app_base.modules.cart.domain import Cart
-from app_base.modules.catalog.domain import Product
-from app_base.modules.checkout.domain import Checkout
+from app_base.modules.cart.domain.entities import Cart
+from app_base.modules.catalog.domain.entities import Product
+from app_base.modules.checkout.domain.entities import Checkout
 from app_base.modules.orders.domain.entities import Order
-from app_base.modules.shops.domain import Shop
+from app_base.modules.shops.domain.entities import Shop
 from app_base.shared_kernel.money import XofAmount
 
 

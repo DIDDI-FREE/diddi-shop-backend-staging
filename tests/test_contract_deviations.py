@@ -6,14 +6,14 @@ from fastapi import FastAPI, HTTPException
 from app_base.core.auth_deps import Actor, current_actor, optional_actor
 from app_base.core.errors import DiddiShopError, ForbiddenError, NotFoundError
 from app_base.main import handle_domain_error, handle_http_error
-from app_base.modules.cart.application import CartService
-from app_base.modules.cart.infra import InMemoryCartRepository
-from app_base.modules.catalog.application import CatalogService
-from app_base.modules.catalog.domain import Product, ProductStatus
-from app_base.modules.catalog.infra import InMemoryProductRepository
-from app_base.modules.catalog.router import router as catalog_router
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
+from app_base.modules.cart.application.use_cases import CartService
+from app_base.modules.cart.infra.repositories import InMemoryCartRepository
+from app_base.modules.catalog.application.use_cases import CatalogService
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
+from app_base.modules.catalog.presentation.router import router as catalog_router
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
 
 
 async def _setup():

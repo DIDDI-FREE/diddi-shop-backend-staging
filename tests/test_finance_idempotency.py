@@ -3,9 +3,9 @@ from datetime import UTC, datetime
 import pytest
 
 from app_base.core.errors import ConflictError
-from app_base.modules.claims.domain import ClaimDecision
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.claims.domain.entities import ClaimDecision
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository

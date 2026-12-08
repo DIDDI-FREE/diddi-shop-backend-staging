@@ -10,7 +10,7 @@ from app_base.core.api_contracts import (
 )
 from app_base.core.auth_deps import Actor, current_actor
 from app_base.core.idempotency import IdempotencyRecord, replay_or_none, request_hash
-from app_base.modules.claims.domain import ClaimDecision
+from app_base.modules.claims.domain.entities import ClaimDecision
 from app_base.shared_kernel.money import XofAmount
 
 router = APIRouter(prefix="/v1/admin/shop", tags=["admin-shop"])

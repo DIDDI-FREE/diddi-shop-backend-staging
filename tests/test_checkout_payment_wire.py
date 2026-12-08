@@ -26,12 +26,12 @@ from app_base.integrations.auth import ServiceCredential
 from app_base.integrations.checkout_ports import DiddiPayPaymentIntentPort
 from app_base.integrations.diddipay import DiddiPayAdapter
 from app_base.main import handle_domain_error, handle_validation_error
-from app_base.modules.cart.domain import CartLine
-from app_base.modules.catalog.domain import Product, ProductStatus
+from app_base.modules.cart.domain.entities import CartLine
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
 from app_base.modules.checkout.application.checkout_service import CheckoutApplicationService
-from app_base.modules.checkout.domain import Checkout, CheckoutStatus
-from app_base.modules.checkout.return_router import router as return_router
-from app_base.modules.checkout.router import router
+from app_base.modules.checkout.domain.entities import Checkout, CheckoutStatus
+from app_base.modules.checkout.presentation.return_router import router as return_router
+from app_base.modules.checkout.presentation.router import router
 from app_base.modules.orders.domain.entities import Order
 from app_base.shared_kernel.contracts.payments import (
     DEFAULT_PAYMENT_RETURN_URL,

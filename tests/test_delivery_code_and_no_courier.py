@@ -1,13 +1,13 @@
 """Ticket 247: the buyer's drop-off code is kept, and a delivery with no courier is closed."""
 import pytest
 
-from app_base.modules.catalog.domain import Product, ProductStatus
-from app_base.modules.catalog.infra import InMemoryProductRepository
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.delivery.application import DeliveryService
-from app_base.modules.delivery.domain import DeliveryStatus
-from app_base.modules.delivery.infra import InMemoryDeliveryRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.delivery.application.use_cases import DeliveryService
+from app_base.modules.delivery.domain.entities import DeliveryStatus
+from app_base.modules.delivery.infra.repositories import InMemoryDeliveryRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository

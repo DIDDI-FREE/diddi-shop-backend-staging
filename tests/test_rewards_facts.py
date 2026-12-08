@@ -10,14 +10,11 @@ from app_base.integrations.diddirewards import DiddiRewardsAdapter
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.rewards.facts import (
-    InMemoryRewardFactStore,
-    RewardFactReporter,
-    RewardFactSender,
-)
-from app_base.modules.rewards.facts_store import SqlRewardFactStore
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
+from app_base.modules.rewards.application.facts import RewardFactReporter, RewardFactSender
+from app_base.modules.rewards.application.ports import RewardsServiceError
+from app_base.modules.rewards.infra.facts_store import InMemoryRewardFactStore, SqlRewardFactStore
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
 
 
 async def _setup(*, status=FulfillmentStatus.IN_TRANSIT, payment=PaymentStatus.HELD, discount=0, reserved=False):
@@ -128,8 +125,7 @@ class Rewards:
         self.calls.append(fact_id)
         outcome = self.outcomes.pop(0) if self.outcomes else {"status": "accepted", "actions": []}
         if isinstance(outcome, int):
-            request = httpx.Request("POST", "https://rewards.example/facts")
-            httpx.Response(outcome, request=request).raise_for_status()
+            raise RewardsServiceError(outcome)
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
@@ -232,7 +228,7 @@ async def test_the_sql_store_queues_once_retries_and_purges():
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     store = SqlRewardFactStore(async_sessionmaker(engine, expire_on_commit=False))
-    from app_base.modules.rewards.facts import RewardFactRecord
+    from app_base.modules.rewards.domain.facts import RewardFactRecord
 
     assert await store.add(RewardFactRecord("f1", {"a": 1})) is True
     assert await store.add(RewardFactRecord("f1", {"a": 1})) is False

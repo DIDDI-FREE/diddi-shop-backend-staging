@@ -1,9 +1,9 @@
 import pytest
 
-from app_base.modules.admin.application import AdminService
-from app_base.modules.audit.application import AuditService
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.admin.application.use_cases import AdminService
+from app_base.modules.audit.application.use_cases import AuditService
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import Order
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
