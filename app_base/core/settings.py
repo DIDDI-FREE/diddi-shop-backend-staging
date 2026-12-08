@@ -156,6 +156,9 @@ class Settings(BaseSettings):
     diddisend_webhook_secret: str = ""
     order_seller_confirmation_hours: int = 24
     claim_window_hours: int = 72
+    # Hours a delivered order's earnings wait in `pending` before the seller can withdraw them.
+    # 0 (V1): withdrawable at once. Raise it to start holding funds (V2).
+    seller_funds_hold_hours: int = Field(default=0, ge=0)
     seller_release_delay_hours: int = 72
     seller_release_enabled: bool = False
     # Commission on the items of an order, in basis points (1000 = 10 %). Frozen on each order.

@@ -43,6 +43,8 @@ from app_base.modules.rewards.application import RewardsService
 from app_base.modules.shops.application import ShopService
 from app_base.modules.shops.infra import InMemoryShopRepository
 from app_base.modules.support.application import SupportContextService
+from app_base.modules.wallet.application import SellerWalletService
+from app_base.modules.wallet.infra import InMemoryWalletRepository, SqlWalletRepository
 from app_base.workers.in_memory_inbox import InMemoryProcessedEvents
 
 
@@ -86,6 +88,16 @@ async def lifespan(app: FastAPI):
         app.state.claim_repository = SqlClaimRepository(app.state.db_session_factory)
         app.state.delivery_repository = SqlDeliveryRepository(app.state.db_session_factory)
     app.state.shop_service = ShopService(app.state.shop_repository)
+    app.state.wallet_repository = (
+        InMemoryWalletRepository()
+        if app.state.settings.environment == "development"
+        else SqlWalletRepository(app.state.db_session_factory)
+    )
+    app.state.wallet_service = SellerWalletService(
+        app.state.wallet_repository,
+        app.state.shop_repository,
+        funds_hold_hours=app.state.settings.seller_funds_hold_hours,
+    )
     app.state.catalog_service = CatalogService(
         app.state.product_repository,
         app.state.shop_repository,
@@ -119,6 +131,7 @@ async def lifespan(app: FastAPI):
         seller_release_enabled=app.state.settings.seller_release_enabled,
         diddisend_sender_phone=app.state.settings.diddisend_sender_phone,
         diddisend_sender_email=app.state.settings.diddisend_sender_email,
+        wallet=app.state.wallet_service,
     )
     app.state.finance_service = FinanceService(
         app.state.order_service,

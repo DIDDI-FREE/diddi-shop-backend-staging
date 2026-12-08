@@ -32,8 +32,10 @@ class DeliveryService:
         seller_release_enabled: bool = False,
         diddisend_sender_phone: str = "",
         diddisend_sender_email: str = "",
+        wallet=None,
     ):
         self.repository = repository
+        self.wallet = wallet
         self.sender = sender
         self.orders = orders
         self.seller_release_enabled = seller_release_enabled
@@ -163,4 +165,6 @@ class DeliveryService:
             if self.seller_release_enabled:
                 order.metadata.setdefault("release_eligible_at", now + timedelta(hours=72))
             await self.orders.repository.save(order)
+            if self.wallet is not None:
+                await self.wallet.credit_delivered_order(order)
         return delivery

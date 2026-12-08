@@ -114,6 +114,25 @@ valeurs existantes.
 - Erreurs : `VALIDATION_ERROR`, `UNAUTHENTICATED`, `CONFLICT` si la boutique
   n’appartient pas au vendeur, `NOT_FOUND` si elle n’existe pas.
 
+## Portefeuille vendeur
+
+### `GET /v1/seller/shops/{shop_id}/wallet`
+
+- Auth : `JWT vendeur` propriétaire de `shop_id`.
+- Réponse : `shop_id`, `currency`, `pending_minor` (gagné, retenu), `available_minor` (retirable,
+  peut être négatif), `reserved_minor` (retrait en cours), `beneficiary_configured`.
+- Une boutique sans crédit renvoie des soldes à 0.
+- Erreurs : `UNAUTHENTICATED`, `CONFLICT` si la boutique n'appartient pas au vendeur, `NOT_FOUND`.
+
+### `GET /v1/seller/shops/{shop_id}/wallet/entries`
+
+- Auth : idem. Paramètres : `limit` (1 à 100, défaut 50), `offset`, `order_id`.
+- Réponse : `items`, plus récentes d'abord ; chaque ligne : `id`, `type` (`order_pending`,
+  `order_available`), `amount_minor`, `pending_delta_minor`, `available_delta_minor`,
+  `reserved_delta_minor`, `order_id`, `details` (commission, articles, empreinte du snapshot),
+  `created_at`.
+- Le crédit est écrit à la livraison confirmée ; jamais au paiement.
+
 ## Catalogue et médias
 
 ### `GET /v1/catalog/categories`

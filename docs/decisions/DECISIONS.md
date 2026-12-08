@@ -997,6 +997,28 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   existantes.
 - Alternatives écartées : commission recalculée à la livraison ; commission sur le total livraison
   comprise ; déduire la remise Rewards de la part vendeur ; arrondi à l'entier le plus proche.
-- Source : Utilisateur (articles seuls, remise non déduite, commission variable) ; Agent (à valider)
-  pour l'arrondi (commission vers le haut, cohérent avec la règle monétaire « francs entiers »).
+- Source : Utilisateur (articles seuls, remise non déduite, commission variable, arrondi validé le
+  2026-12-08 : commission vers le haut, part vendeur vers le bas).
 - Impact : orders (domaine `financial.py`), checkout, finance (release), settings, lifespan.
+
+### D-089 — Portefeuille vendeur : registre et crédit à la livraison (lot W2)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W2 (cadrage : `docs/architecture/SELLER_WALLET_DESIGN.md`)
+- Décision : un portefeuille par boutique (`seller_wallets`) et un registre de lignes jamais
+  modifiées (`seller_wallet_entries`, clé d'idempotence unique) ; les soldes `pending / available /
+  reserved` sont modifiés avec la ligne dans UNE transaction (verrou de ligne, création du
+  portefeuille au premier crédit). `available` peut être négatif, `pending` et `reserved` jamais.
+  À la livraison (`delivery.delivered`), la part vendeur du snapshot est créditée une fois
+  (`diddishop:order:{id}:seller-earning:v1`) : en `available` si `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS`
+  vaut 0 (V1), en `pending` sinon. Jamais de crédit au paiement. Une commande sans snapshot n'est pas
+  créditée (log `wallet.credit_skipped_no_snapshot`) : le rattrapage W7 s'en charge.
+  Lecture : `GET /v1/seller/shops/{shop_id}/wallet` et `.../wallet/entries` (propriétaire seulement).
+- Pourquoi : Shop ne savait pas ce qu'il doit à un vendeur ; l'écriture atomique évite qu'un solde et
+  son registre divergent, et la clé unique rend un webhook rejoué sans effet.
+- Alternatives écartées : solde recalculé à la lecture (lent, pas de verrou pour les retraits) ;
+  un portefeuille par propriétaire (écarté par l'utilisateur) ; crédit au paiement.
+- Source : Utilisateur (cadrage validé) ; Agent (à valider) pour le détail technique.
+- Impact : module `wallet`, delivery (appel après la livraison), lifespan, migration `0003_seller_wallet`
+  (en conflit de numéro avec la migration des faits Rewards : au merge, l'une devient 0004).
+- Vérifié : tests unitaires (SQLite) et, sur PostgreSQL 16 jetable (Docker), 30 crédits concurrents sur
+  10 clés = 10 lignes, montée puis descente de la migration.
