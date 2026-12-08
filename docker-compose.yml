@@ -93,7 +93,7 @@ services:
     networks:
       nginx-proxy-manager_default:
         aliases:
-          = diddishop-api
+          - diddishop-api
     healthcheck:
       test:
         - CMD
