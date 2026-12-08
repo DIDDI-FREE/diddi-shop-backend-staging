@@ -18,6 +18,10 @@ def earning_key(order_id: str) -> str:
     return f"diddishop:order:{order_id}:seller-earning:v1"
 
 
+def reversal_key(order_id: str, operation: str) -> str:
+    return f"diddishop:order:{order_id}:seller-reversal:{operation}"
+
+
 class SellerWalletService:
     def __init__(self, repository: WalletRepository, shops: ShopRepository, *, funds_hold_hours: int = 0) -> None:
         self.repository = repository
@@ -61,6 +65,52 @@ class SellerWalletService:
                 "hold_hours": self.funds_hold_hours,
             },
         )
+
+    async def reverse_for_refund(self, order: Order, refunded_minor: int, operation: str) -> WalletEntry | None:
+        """Take back, pro rata, the seller share of an order the buyer is refunded for.
+
+        Only an order the wallet actually credited is reversed (a refund before delivery touches
+        nothing). The line is written when the refund is asked, not when it is settled, so the
+        seller cannot withdraw money that is already owed back. Money held in `pending` for this
+        order is taken first; the rest comes from `available`, which may go below zero (a debt).
+        Never more than the order earned, over all its refunds. Idempotent on `operation`.
+        """
+        snapshot = snapshot_of(order)
+        if snapshot is None or order.total_minor <= 0 or refunded_minor <= 0:
+            return None
+        lines = await self.repository.list_entries(order.shop_id, limit=100, order_id=order.id)
+        if not any(line.idempotency_key == earning_key(order.id) for line in lines):
+            return None  # never credited: nothing to take back
+        already = sum(line.amount_minor for line in lines if line.entry_type == WalletEntryType.ORDER_REVERSED)
+        share = -(-snapshot.seller_net_minor * min(refunded_minor, order.total_minor) // order.total_minor)
+        amount = min(share, snapshot.seller_net_minor - already)
+        if amount <= 0:
+            return None
+        held = max(0, sum(line.pending_delta for line in lines))
+        from_pending = min(amount, held)
+        shop = await self.shops.get(order.shop_id)
+        return await self.repository.apply_entry(
+            order.shop_id,
+            shop.owner_id if shop else "",
+            WalletEntryType.ORDER_REVERSED,
+            amount,
+            idempotency_key=reversal_key(order.id, operation),
+            pending_delta=-from_pending,
+            available_delta=-(amount - from_pending),
+            order_id=order.id,
+            metadata={
+                "refunded_minor": refunded_minor,
+                "order_total_minor": order.total_minor,
+                "seller_net_minor": snapshot.seller_net_minor,
+                "operation": operation,
+            },
+        )
+
+    async def list_wallets(self, *, negative_only: bool = False, limit: int = 50, offset: int = 0):
+        return await self.repository.list_wallets(negative_only=negative_only, limit=limit, offset=offset)
+
+    async def total_debt(self) -> int:
+        return await self.repository.total_debt()
 
     async def _own_shop(self, shop_id: str, actor_id: str):
         shop = await self.shops.get(shop_id)

@@ -14,6 +14,7 @@ from uuid import uuid4
 class WalletEntryType(StrEnum):
     ORDER_PENDING = "order_pending"      # earned, withdrawable after the hold delay
     ORDER_AVAILABLE = "order_available"  # earned, withdrawable at once (delay 0)
+    ORDER_REVERSED = "order_reversed"    # a refund took back (part of) what the order had earned
 
 
 @dataclass
@@ -83,3 +84,13 @@ class WalletRepository(Protocol):
     async def list_entries(
         self, shop_id: str, *, limit: int = 50, offset: int = 0, order_id: str | None = None
     ) -> list[WalletEntry]: ...
+
+    async def list_wallets(
+        self, *, negative_only: bool = False, limit: int = 50, offset: int = 0
+    ) -> list[SellerWallet]:
+        """Most indebted first."""
+        ...
+
+    async def total_debt(self) -> int:
+        """Sum of what shops owe: the negative `available` balances, as a positive number."""
+        ...

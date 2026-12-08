@@ -4,10 +4,12 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from app_base.core.auth_deps import Actor, current_actor
+from app_base.modules.admin.presentation.router import admin_actor
 from app_base.modules.wallet.application import SellerWalletService
 from app_base.modules.wallet.domain import SellerWallet, WalletEntry
 
 router = APIRouter(prefix="/v1/seller/shops/{shop_id}/wallet", tags=["seller-wallet"])
+admin_router = APIRouter(prefix="/v1/admin/shop/seller-wallets", tags=["admin-shop"])
 
 
 class WalletResponse(BaseModel):
@@ -16,6 +18,7 @@ class WalletResponse(BaseModel):
     pending_minor: int
     available_minor: int
     reserved_minor: int
+    debt_minor: int  # what the shop owes when `available_minor` is negative, else 0
     beneficiary_configured: bool
 
 
@@ -39,7 +42,7 @@ def wallet_response(wallet: SellerWallet) -> WalletResponse:
     return WalletResponse(
         shop_id=wallet.shop_id, currency=wallet.currency, pending_minor=wallet.pending_balance,
         available_minor=wallet.available_balance, reserved_minor=wallet.reserved_balance,
-        beneficiary_configured=wallet.beneficiary is not None,
+        debt_minor=max(0, -wallet.available_balance), beneficiary_configured=wallet.beneficiary is not None,
     )
 
 
@@ -72,3 +75,28 @@ async def list_entries(
 ):
     entries = await service.list_entries(shop_id, actor.subject, limit=limit, offset=offset, order_id=order_id)
     return {"items": [entry_response(entry) for entry in entries]}
+
+
+class AdminWalletResponse(WalletResponse):
+    owner_id: str
+    updated_at: datetime
+
+
+class AdminWalletListResponse(BaseModel):
+    items: list[AdminWalletResponse]
+    total_debt_minor: int  # all shops, not only this page
+
+
+@admin_router.get("", response_model=AdminWalletListResponse)
+async def list_seller_wallets(
+    negative: bool = False,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    _actor: Actor = Depends(admin_actor),
+    service: SellerWalletService = Depends(wallet_service),
+):
+    wallets = await service.list_wallets(negative_only=negative, limit=limit, offset=offset)
+    return {
+        "items": [{**wallet_response(w).model_dump(), "owner_id": w.owner_id, "updated_at": w.updated_at} for w in wallets],
+        "total_debt_minor": await service.total_debt(),
+    }

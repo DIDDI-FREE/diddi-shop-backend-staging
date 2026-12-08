@@ -3,7 +3,7 @@ import json
 from dataclasses import replace
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -41,6 +41,15 @@ class InMemoryWalletRepository:
     async def list_entries(self, shop_id, *, limit=50, offset=0, order_id=None) -> list[WalletEntry]:
         rows = [e for e in reversed(self.entries) if e.shop_id == shop_id and (order_id is None or e.order_id == order_id)]
         return rows[offset: offset + limit]
+
+
+    async def list_wallets(self, *, negative_only=False, limit=50, offset=0) -> list[SellerWallet]:
+        rows = sorted((w for w in self.wallets.values() if not negative_only or w.available_balance < 0),
+                      key=lambda w: w.available_balance)
+        return [replace(w) for w in rows[offset: offset + limit]]
+
+    async def total_debt(self) -> int:
+        return -sum(w.available_balance for w in self.wallets.values() if w.available_balance < 0)
 
 
 def _wallet(row: SellerWalletModel) -> SellerWallet:
@@ -125,6 +134,22 @@ class SqlWalletRepository:
                 return entry
         except IntegrityError:
             return None  # the same key was written by a concurrent request
+
+    async def list_wallets(self, *, negative_only=False, limit=50, offset=0) -> list[SellerWallet]:
+        query = select(SellerWalletModel)
+        if negative_only:
+            query = query.where(SellerWalletModel.available_balance < 0)
+        query = query.order_by(SellerWalletModel.available_balance.asc(), SellerWalletModel.shop_id).limit(limit).offset(offset)
+        async with self.factory() as session:
+            return [_wallet(row) for row in (await session.execute(query)).scalars()]
+
+    async def total_debt(self) -> int:
+        async with self.factory() as session:
+            total = (await session.execute(
+                select(func.coalesce(func.sum(-SellerWalletModel.available_balance), 0))
+                .where(SellerWalletModel.available_balance < 0)
+            )).scalar_one()
+            return int(total)
 
     async def list_entries(self, shop_id, *, limit=50, offset=0, order_id=None) -> list[WalletEntry]:
         query = select(SellerWalletEntryModel).where(SellerWalletEntryModel.shop_id == shop_id)

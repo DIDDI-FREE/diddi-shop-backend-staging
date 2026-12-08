@@ -1022,3 +1022,24 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   (en conflit de numéro avec la migration des faits Rewards : au merge, l'une devient 0004).
 - Vérifié : tests unitaires (SQLite) et, sur PostgreSQL 16 jetable (Docker), 30 crédits concurrents sur
   10 clés = 10 lignes, montée puis descente de la migration.
+
+### D-090 — Portefeuille vendeur : un remboursement reprend la part du vendeur, solde négatif autorisé (lot W3)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W3
+- Décision : quand une réclamation est décidée en faveur de l'acheteur (`BUYER` ou `PARTIAL`), Shop
+  écrit une ligne `order_reversed` : part vendeur × remboursé / total de la commande, arrondie vers le
+  haut, jamais plus que ce que la commande a rapporté (tous remboursements confondus). La ligne est écrite
+  à la demande de remboursement, pas à son règlement : le vendeur ne peut pas retirer ce qui est déjà
+  dû. L'argent encore retenu (`pending`) pour la commande est repris d'abord, le reste sur `available`,
+  qui peut passer sous zéro (dette). Une commande jamais créditée ne donne aucune ligne. Idempotent par
+  opération de remboursement. Les remboursements avant livraison (annulation, expiration, échec de
+  livraison) ne touchent pas le portefeuille : rien n'avait été crédité.
+  Lecture : `debt_minor` dans le portefeuille vendeur ; `GET /v1/admin/shop/seller-wallets?negative=true`
+  (admin, support ou service) liste les boutiques en dette, la plus endettée d'abord, avec la dette totale.
+- Pourquoi : sans reprise, un acheteur remboursé laisserait le vendeur avec l'argent ; le solde négatif
+  (décision de l'utilisateur) évite de bloquer ou de perdre un remboursement quand le vendeur a déjà retiré.
+- Alternatives écartées : reprise au règlement du remboursement (fenêtre de retrait) ; refuser le
+  remboursement si le solde est insuffisant ; reprise sur la commission seule.
+- Source : Utilisateur (prorata, solde négatif, liste admin) ; Agent (à valider) pour le moment de la reprise.
+- Impact : module `wallet`, finance (`decide`), router admin, lifespan.
+- Vérifié : tests unitaires et requêtes de dette sur PostgreSQL 16 jetable (Docker).

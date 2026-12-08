@@ -120,7 +120,8 @@ valeurs existantes.
 
 - Auth : `JWT vendeur` propriétaire de `shop_id`.
 - Réponse : `shop_id`, `currency`, `pending_minor` (gagné, retenu), `available_minor` (retirable,
-  peut être négatif), `reserved_minor` (retrait en cours), `beneficiary_configured`.
+  peut être négatif), `reserved_minor` (retrait en cours), `debt_minor` (ce que la boutique doit si
+  `available_minor` est négatif, sinon 0), `beneficiary_configured`.
 - Une boutique sans crédit renvoie des soldes à 0.
 - Erreurs : `UNAUTHENTICATED`, `CONFLICT` si la boutique n'appartient pas au vendeur, `NOT_FOUND`.
 
@@ -128,10 +129,18 @@ valeurs existantes.
 
 - Auth : idem. Paramètres : `limit` (1 à 100, défaut 50), `offset`, `order_id`.
 - Réponse : `items`, plus récentes d'abord ; chaque ligne : `id`, `type` (`order_pending`,
-  `order_available`), `amount_minor`, `pending_delta_minor`, `available_delta_minor`,
+  `order_available`, `order_reversed`), `amount_minor`, `pending_delta_minor`, `available_delta_minor`,
   `reserved_delta_minor`, `order_id`, `details` (commission, articles, empreinte du snapshot),
   `created_at`.
-- Le crédit est écrit à la livraison confirmée ; jamais au paiement.
+- Le crédit est écrit à la livraison confirmée ; jamais au paiement. Une réclamation gagnée par
+  l'acheteur écrit `order_reversed` (part vendeur au prorata du remboursement).
+
+### `GET /v1/admin/shop/seller-wallets`
+
+- Auth : admin, support ou service. Paramètres : `negative` (`true` : seulement les boutiques en dette),
+  `limit` (1 à 100), `offset`.
+- Réponse : `items` (portefeuille avec `owner_id`, `updated_at`, `debt_minor`), la plus endettée d'abord ;
+  `total_debt_minor` pour toutes les boutiques, pas seulement la page.
 
 ## Catalogue et médias
 

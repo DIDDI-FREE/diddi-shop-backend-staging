@@ -223,7 +223,7 @@ async def test_routes_show_the_balances_and_the_ledger():
     client = _client(service)
     body = client.get(f"/v1/seller/shops/{shop.id}/wallet").json()
     assert body == {"shop_id": shop.id, "currency": "XOF", "pending_minor": 0, "available_minor": 9_000,
-                    "reserved_minor": 0, "beneficiary_configured": False}
+                    "reserved_minor": 0, "debt_minor": 0, "beneficiary_configured": False}
     items = client.get(f"/v1/seller/shops/{shop.id}/wallet/entries").json()["items"]
     assert items[0]["type"] == "order_available" and items[0]["available_delta_minor"] == 9_000
     assert items[0]["details"]["commission_minor"] == 1_000

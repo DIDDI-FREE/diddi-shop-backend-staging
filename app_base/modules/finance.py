@@ -36,6 +36,7 @@ class FinanceService:
         seller_release_enabled: bool = False,
         rewards: RewardsService | None = None,
         claim_window_hours: int = 72,
+        wallet=None,
     ):
         self.orders = orders
         self.claims = claims
@@ -45,6 +46,7 @@ class FinanceService:
         self.seller_release_enabled = seller_release_enabled
         self.rewards = rewards
         self.claim_window_hours = claim_window_hours
+        self.wallet = wallet
 
     async def cancel(self, order_id: str, reason: str) -> Order:
         order = await self.orders.get(order_id)
@@ -147,6 +149,9 @@ class FinanceService:
                 refund_reference = (refund or {}).get("refund_id")
                 claim.refund_reference_masked = f"****{str(refund_reference)[-4:]}" if refund_reference else None
                 claim.refunded_at = datetime.now(UTC) if claim.refund_status == "succeeded" else None
+                if self.wallet is not None:
+                    # Taken back now, not when the refund settles: the seller must not withdraw it meanwhile.
+                    await self.wallet.reverse_for_refund(order, amount, operation)
         else:
             if self.seller_release_enabled:
                 order.payment_status = PaymentStatus.RELEASE_PENDING
