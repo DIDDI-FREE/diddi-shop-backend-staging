@@ -123,6 +123,13 @@ async def diddipay_webhook(request: Request):
         await request.app.state.withdrawal_service.handle_payout_event(event.event_type, event.payload)
         await inbox.mark("diddishop-diddipay", event, InMemoryProcessedEvents.hash_payload(event.payload))
         return {"status": "processed"}
+    if event.event_type.startswith("diddipay.refund."):
+        # The result of a refund Shop asked for (ticket 279), not a payment.
+        checkout_id = event.payload.get("checkout_id")
+        order_ids = (await request.app.state.checkout_service.get(checkout_id)).order_ids if checkout_id else []
+        await request.app.state.finance_service.handle_refund_event(order_ids, event.event_type, event.payload)
+        await inbox.mark("diddishop-diddipay", event, InMemoryProcessedEvents.hash_payload(event.payload))
+        return {"status": "processed"}
     order_service = request.app.state.order_service
     checkout_ids = set()
     order_ids = event.payload.get("order_ids")
