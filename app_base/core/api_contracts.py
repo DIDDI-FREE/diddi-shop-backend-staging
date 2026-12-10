@@ -5,11 +5,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app_base.modules.cart.domain import Cart
-from app_base.modules.catalog.domain import Product
-from app_base.modules.checkout.domain import Checkout
+from app_base.modules.cart.domain.entities import Cart
+from app_base.modules.catalog.domain.entities import Product
+from app_base.modules.checkout.domain.entities import Checkout
 from app_base.modules.orders.domain.entities import Order
-from app_base.modules.shops.domain import Shop
+from app_base.modules.shops.domain.entities import Shop
 from app_base.shared_kernel.money import XofAmount
 
 
@@ -250,7 +250,7 @@ class DeliveryPositionResponse(BaseModel):
 class DeliveryResponse(BaseModel):
     id: str | None
     order_id: str
-    status: Literal["not_requested", "requested", "assigned", "picked_up", "in_transit", "delivered", "failed", "returned"]
+    status: Literal["not_requested", "requested", "assigned", "picked_up", "in_transit", "delivered", "failed", "returned", "cancelled", "no_courier_found"]
     proof_ref: str | None = None
     tracking: dict[str, Any] | None = None
     courier: CourierResponse | None = None

@@ -1,15 +1,15 @@
 import pytest
 
 from app_base.core.api_contracts import checkout_response, product_response
-from app_base.modules.cart.application import CartService
-from app_base.modules.cart.infra import InMemoryCartRepository
-from app_base.modules.catalog.application import CatalogService
-from app_base.modules.catalog.infra import InMemoryProductRepository
-from app_base.modules.checkout.domain import Checkout
+from app_base.modules.cart.application.use_cases import CartService
+from app_base.modules.cart.infra.repositories import InMemoryCartRepository
+from app_base.modules.catalog.application.use_cases import CatalogService
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
+from app_base.modules.checkout.domain.entities import Checkout
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
 
 
 @pytest.mark.asyncio
@@ -47,7 +47,7 @@ async def test_frontend_cart_remove_and_seller_order_listing_contract():
     shops = InMemoryShopRepository()
     products = InMemoryProductRepository()
     shop = await ShopService(shops).create("seller-1", "Shop", "Pickup", 3.8, 11.5)
-    from app_base.modules.catalog.domain import Product, ProductStatus
+    from app_base.modules.catalog.domain.entities import Product, ProductStatus
 
     product = Product("p1", shop.id, "Item", "", 100, "XOF", 2, "misc", [], ProductStatus.PUBLISHED)
     await products.save(product)

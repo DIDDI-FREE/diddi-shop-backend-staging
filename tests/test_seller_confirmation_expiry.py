@@ -3,10 +3,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app_base.modules.catalog.domain import Product, ProductStatus
-from app_base.modules.catalog.infra import InMemoryProductRepository
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository

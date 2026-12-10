@@ -981,6 +981,81 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Utilisateur.
 - Impact : module Shops, OpenAPI, frontend vendeur et documentation.
 
+### D-080 — Erreurs amont normalisées et X-Request-ID sur toute réponse (ticket coord 244)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 244
+- Décision : un handler global convertit `httpx.HTTPStatusError` en JSON
+  (404 et 409 amont conservés, autres erreurs en 502 `UPSTREAM_ERROR`, sans
+  corps amont). Le middleware de corrélation répond lui-même aux erreurs
+  inattendues en JSON 500 `INTERNAL_ERROR` avec `X-Request-ID`.
+- Pourquoi : un 4xx de DiddiFiles ou DiddiSend devenait un 500 texte sans
+  identifiant de requête (règle d'architecture 8).
+- Alternatives écartées : try/except dans chaque adaptateur ; propager le 4xx
+  amont tel quel au client.
+- Source : Agent (à valider) ; ticket 244.
+- Impact : `main.py`, `core/middleware.py`, tous les adaptateurs HTTP.
+
+### D-078 — Jetons opérateur et service sur les routes admin (ticket coord 246)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 246
+- Décision : le claim unique `role` (admin, backoffice, support, service) est
+  lu comme la liste `roles`. Un jeton qui porte un `aud` doit nommer DiddiShop
+  (`jwt_audience`, défaut `diddishop`) ; un jeton sans `aud` reste accepté
+  sans audience. La signature est toujours vérifiée en premier.
+- Pourquoi : les jetons DiddiFreeID des opérateurs et des services n'étaient
+  pas reconnus (403 / 401), donc personne ne pouvait décider une réclamation.
+- Alternatives écartées : désactiver la vérification d'audience pour tous les
+  jetons ; accepter n'importe quel `aud`.
+- Source : Agent (à valider) ; zone critique approuvée par l'utilisateur.
+- Impact : `core/auth_deps.py`, routes admin, claims, livraison, commandes.
+
+### D-077 — Code de livraison et livraisons sans coursier (ticket coord 247)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 247
+- Décision : stocker `pins.delivery_pin` de la réponse de création DiddiSend
+  comme `dropoff_code` (conservé par les événements suivants), le montrer à
+  l'acheteur et aux opérateurs seulement, et traiter `delivery.cancelled` et
+  `delivery.no_courier_found` en annulant la commande, rendant le stock et
+  demandant le remboursement, sans rappeler l'annulation DiddiSend.
+- Pourquoi : sans PIN aucune commande ne peut atteindre DELIVERED ; sans cette
+  gestion une commande payée restait bloquée en READY_FOR_PICKUP.
+- Alternatives écartées : régénérer le PIN à la demande ; afficher le code au
+  vendeur ; laisser l'opérateur annuler à la main.
+- Source : Agent (à valider) ; ticket 247.
+- Impact : delivery, finance, webhooks, contrat DiddiSend. Le PIN de retrait
+  (`pickup_pin`) n'est pas conservé : à traiter si DiddiSend l'exige.
+
+### D-081 — Une photo doit venir d'une upload-session du même produit (ticket coord 249)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 249
+- Décision : DiddiShop mémorise sur le produit les `file_id` émis par ses
+  upload-sessions (`pending_photo_file_ids`, 16 au plus) et n'attache une photo
+  que si son `file_id` y figure. Refus : 409 CONFLICT.
+- Pourquoi : DiddiFiles ne connaît que l'identité technique de DiddiShop et ne
+  renvoie ni propriétaire ni métadonnées ; un vendeur pouvait attacher le
+  fichier d'un autre.
+- Alternatives écartées : demander à DiddiFiles le `product_id` (non exposé) ;
+  table dédiée avec migration (inutile, le produit est stocké en JSON).
+- Source : Agent (à valider) ; ticket 249.
+- Impact : catalogue. Un fichier téléversé avant ce correctif et pas encore
+  attaché doit être renvoyé via une nouvelle upload-session.
+
+### D-082 — Écarts de contrat mineurs alignés (ticket coord 250)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 250
+- Décision : refus de propriété boutique/produit en 403 FORBIDDEN ; produit
+  inconnu ou ligne de panier absente en 404 ; un produit `draft` n'est lisible
+  que par son propriétaire et les opérateurs (404 sinon) ; listes catalogue
+  paginées (`limit` 1 à 100 défaut 100, `cursor`, `next_cursor`) ; annulation
+  d'une commande déjà annulée documentée comme idempotente (200).
+- Pourquoi : le contrat annonce ces statuts ; les brouillons fuyaient sans jeton.
+- Alternatives écartées : défaut `limit=50` (casserait les écrans qui lisent tout
+  d'un coup) ; 409 pour l'annulation répétée.
+- Source : Agent (à valider) ; ticket 250.
+- Impact : catalogue, panier, boutiques, frontend (refus 403 et pagination).
+  Non traité : point 5 (staging en retard, déploiement) et point 6
+  (`recipient_phone` = téléphone payeur PawaPay, décision produit).
+
 ### D-084 — Fin des remboursements par relecture de DiddiPay (ticket coord 253)
 - Date : 2026-12-03
 - Phase / sous-lot : ticket 253
@@ -1067,32 +1142,222 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : orders (hooks de transition), rewards (facts, store SQL), adaptateur Rewards, lifespan,
   settings, migration 0003. Qualification d'un parrainage par un achat Shop : règle de campagne
   côté Rewards (`referral_qualifying_services`), aucun changement Shop.
-### D-082 — Écarts de contrat mineurs alignés (ticket coord 250)
+
+### D-088 — Snapshot financier figé à la création de la commande (portefeuille vendeur, lot W1)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W1 (cadrage : `docs/architecture/SELLER_WALLET_DESIGN.md`)
+- Décision : chaque commande reçoit à sa création `metadata["financial"]` : articles, livraison,
+  remise Rewards, `commission_bps` du réglage `DIDDI_SHOP_SELLER_COMMISSION_BPS` (0 à 10000, défaut
+  1000), commission, part vendeur (`seller_net_minor`) et empreinte SHA-256. Jamais recalculé.
+  La commission porte sur les articles seuls (la livraison revient à DiddiSend), la remise Rewards
+  n'est pas déduite du vendeur (financée par Diddi), la commission est arrondie au franc supérieur
+  (la part vendeur au franc inférieur). `seller_net_minor` est envoyé à Rewards comme
+  `professional_payout_minor` (il valait 0 : aucune part vendeur n'existait) et sert à la release V2.
+  Les commandes sans snapshot gardent l'ancien comportement.
+- Pourquoi : sans part vendeur figée, ni le portefeuille, ni la confirmation Rewards, ni la release
+  ne savent ce que le vendeur gagne ; un changement de commission ne doit pas toucher les commandes
+  existantes.
+- Alternatives écartées : commission recalculée à la livraison ; commission sur le total livraison
+  comprise ; déduire la remise Rewards de la part vendeur ; arrondi à l'entier le plus proche.
+- Source : Utilisateur (articles seuls, remise non déduite, commission variable, arrondi validé le
+  2026-12-08 : commission vers le haut, part vendeur vers le bas).
+- Impact : orders (domaine `financial.py`), checkout, finance (release), settings, lifespan.
+
+### D-089 — Portefeuille vendeur : registre et crédit à la livraison (lot W2)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W2 (cadrage : `docs/architecture/SELLER_WALLET_DESIGN.md`)
+- Décision : un portefeuille par boutique (`seller_wallets`) et un registre de lignes jamais
+  modifiées (`seller_wallet_entries`, clé d'idempotence unique) ; les soldes `pending / available /
+  reserved` sont modifiés avec la ligne dans UNE transaction (verrou de ligne, création du
+  portefeuille au premier crédit). `available` peut être négatif, `pending` et `reserved` jamais.
+  À la livraison (`delivery.delivered`), la part vendeur du snapshot est créditée une fois
+  (`diddishop:order:{id}:seller-earning:v1`) : en `available` si `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS`
+  vaut 0 (V1), en `pending` sinon. Jamais de crédit au paiement. Une commande sans snapshot n'est pas
+  créditée (log `wallet.credit_skipped_no_snapshot`) : le rattrapage W7 s'en charge.
+  Lecture : `GET /v1/seller/shops/{shop_id}/wallet` et `.../wallet/entries` (propriétaire seulement).
+- Pourquoi : Shop ne savait pas ce qu'il doit à un vendeur ; l'écriture atomique évite qu'un solde et
+  son registre divergent, et la clé unique rend un webhook rejoué sans effet.
+- Alternatives écartées : solde recalculé à la lecture (lent, pas de verrou pour les retraits) ;
+  un portefeuille par propriétaire (écarté par l'utilisateur) ; crédit au paiement.
+- Source : Utilisateur (cadrage validé) ; Agent (à valider) pour le détail technique.
+- Impact : module `wallet`, delivery (appel après la livraison), lifespan, migration `0003_seller_wallet`
+  (en conflit de numéro avec la migration des faits Rewards : au merge, l'une devient 0004).
+- Vérifié : tests unitaires (SQLite) et, sur PostgreSQL 16 jetable (Docker), 30 crédits concurrents sur
+  10 clés = 10 lignes, montée puis descente de la migration.
+
+### D-090 — Portefeuille vendeur : un remboursement reprend la part du vendeur, solde négatif autorisé (lot W3)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W3
+- Décision : quand une réclamation est décidée en faveur de l'acheteur (`BUYER` ou `PARTIAL`), Shop
+  écrit une ligne `order_reversed` : part vendeur × remboursé / total de la commande, arrondie vers le
+  haut, jamais plus que ce que la commande a rapporté (tous remboursements confondus). La ligne est écrite
+  à la demande de remboursement, pas à son règlement : le vendeur ne peut pas retirer ce qui est déjà
+  dû. L'argent encore retenu (`pending`) pour la commande est repris d'abord, le reste sur `available`,
+  qui peut passer sous zéro (dette). Une commande jamais créditée ne donne aucune ligne. Idempotent par
+  opération de remboursement. Les remboursements avant livraison (annulation, expiration, échec de
+  livraison) ne touchent pas le portefeuille : rien n'avait été crédité.
+  Lecture : `debt_minor` dans le portefeuille vendeur ; `GET /v1/admin/shop/seller-wallets?negative=true`
+  (admin, support ou service) liste les boutiques en dette, la plus endettée d'abord, avec la dette totale.
+- Pourquoi : sans reprise, un acheteur remboursé laisserait le vendeur avec l'argent ; le solde négatif
+  (décision de l'utilisateur) évite de bloquer ou de perdre un remboursement quand le vendeur a déjà retiré.
+- Alternatives écartées : reprise au règlement du remboursement (fenêtre de retrait) ; refuser le
+  remboursement si le solde est insuffisant ; reprise sur la commission seule.
+- Source : Utilisateur (prorata, solde négatif, liste admin) ; Agent (à valider) pour le moment de la reprise.
+- Impact : module `wallet`, finance (`decide`), router admin, lifespan.
+- Vérifié : tests unitaires et requêtes de dette sur PostgreSQL 16 jetable (Docker).
+
+### D-091 — Retraits vendeur via DiddiPay (portefeuille vendeur, lot W4)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W4
+- Décision : le vendeur configure un bénéficiaire par boutique (réseau `orange|wave|mtn|moov` et numéro
+  international), demande un devis (frais et minimum propres à Shop : `DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF`
+  5000, `DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF` 0, validité 900 s), puis confirme avec une `Idempotency-Key`.
+  Shop RÉSERVE l'argent (available vers reserved, une transaction, refus si `available` insuffisant, donc
+  si négatif) AVANT d'appeler DiddiPay `POST /payouts` (`beneficiary_destination` mobile money, montant
+  net des frais, `business_reference` `diddishop:shop:{shop}:withdrawal:{id}`, clé = clé de la demande).
+  Un refus 4xx définitif (hors 401/403/408/425/429) rend la réserve tout de suite ; un résultat inconnu
+  (5xx, délai, 401/403) laisse la réserve et passe en `processing` : une boucle (60 s) relit le payout
+  par `business_reference` et, s'il n'existe pas (404), le recrée avec la MÊME clé. Le callback
+  `payout.<statut>` (même route signée que les paiements) solde ou rend la réserve, une seule fois ;
+  un statut final contradictoire est refusé ; `disputed` garde l'argent réservé pour un humain. Retrait
+  bloqué (409 `WITHDRAWAL_BLOCKED_BY_CLAIM`) tant qu'une réclamation est ouverte sur une commande déjà
+  créditée à la boutique (V1, décision de l'utilisateur).
+- Différences avec DiddiFood : Shop envoie `beneficiary_destination` (DiddiPay l'exige hors local/test,
+  Food ne l'envoie pas) ; un 404 à la relecture recrée le payout au lieu de réessayer sans fin ; un refus
+  définitif rend la réserve sans attendre.
+- Pourquoi : un retrait lent, perdu ou refusé ne doit jamais laisser le vendeur dépenser deux fois, ni
+  bloquer son argent pour toujours.
+- Alternatives écartées : appeler DiddiPay avant de réserver ; frais repris de DiddiPay (il n'en a pas) ;
+  laisser tout échec en `processing` (argent bloqué).
+- Source : Utilisateur (frais et minimum propres à Shop, blocage par réclamation dès la V1) ; Agent (à valider)
+  pour la relecture avec recréation et le refus définitif immédiat.
+- Impact : module `wallet` (domaine, infra SQL et mémoire, `withdrawals.py`, routes), adaptateur DiddiPay,
+  webhook DiddiPay, réclamations (`list_open_order_ids`), lifespan (boucle, `workers/periodic.py` identique
+  à celui du lot B), migration `0004_seller_withdrawals`, scopes `diddipay:payouts:read|write`.
+- Vérifié : tests unitaires ; sur PostgreSQL 16 jetable (Docker) : 6 retraits de 5000 en parallèle sur
+  10000 = exactement 2 réservés, 6 envois de la même clé = 1 réservation ; migration montée, descendue,
+  remontée. Non vérifié : contre le vrai DiddiPay (tickets 323 et 324 en attente).
+
+### D-092 — Rattrapage des commandes déjà livrées (portefeuille vendeur, lot W7)
+- Date : 2026-12-08
+- Phase / sous-lot : portefeuille vendeur W7
+- Décision : une commande d'exploitation, jamais lancée au démarrage (`python -m app_base.workers.backfill_seller_wallets`,
+  simulation par défaut, `--apply` pour écrire), crédite les boutiques pour les commandes livrées avant le
+  portefeuille. Elle lit les commandes `DELIVERED`, `DISPUTED` et `CLOSED` ; ne retient que les vraies livraisons
+  (`delivered_at` ou étape `DELIVERED` dans l'historique : une commande `CLOSED` après retour ou échec n'en est
+  pas une) ; construit une fois le snapshot manquant avec la commission en vigueur au lancement (marqué
+  `backfilled`) puis crédite par la même ligne idempotente qu'une livraison en direct : relancer ne crédite rien
+  deux fois. Remboursées (`REFUNDED`, `REFUND_PENDING`) ou jamais payées : ignorées. Partiellement remboursées :
+  non créditées, listées dans `needs_review` pour décision humaine. Le délai de retenue part de la date de
+  livraison : une vieille livraison est créditée en `available`. Une réclamation ouverte n'empêche pas le crédit :
+  le blocage des retraits (D-091) la couvre.
+- Pourquoi : sans rattrapage, les vendeurs déjà livrés avant le déploiement n'auraient aucun solde.
+- Alternatives écartées : rattrapage au démarrage (risque de crédit non voulu, non relisible) ; deviner le montant
+  d'une commande partiellement remboursée ; recalculer avec la commission de chaque jour passé (inconnue).
+- Source : Utilisateur (rattrapage demandé) ; Agent (à valider) pour le traitement des cas partiels.
+- Impact : module `wallet` (`backfill.py`), commande `app_base/workers`, liste paginée des commandes (`list_page`).
+- Vérifié : tests unitaires et, sur PostgreSQL 16 jetable (Docker), simulation sans écriture, application
+  (12 600 F pour 2 commandes sur 4), relance sans double crédit.
+
+### D-083 — Arborescence alignée sur le squelette de service
 - Date : 2026-12-03
-- Phase / sous-lot : ticket 250
-- Décision : refus de propriété boutique/produit en 403 FORBIDDEN ; produit
-  inconnu ou ligne de panier absente en 404 ; un produit `draft` n'est lisible
-  que par son propriétaire et les opérateurs (404 sinon) ; listes catalogue
-  paginées (`limit` 1 à 100 défaut 100, `cursor`, `next_cursor`) ; annulation
-  d'une commande déjà annulée documentée comme idempotente (200).
-- Pourquoi : le contrat annonce ces statuts ; les brouillons fuyaient sans jeton.
-- Alternatives écartées : défaut `limit=50` (casserait les écrans qui lisent tout
-  d'un coup) ; 409 pour l'annulation répétée.
-- Source : Agent (à valider) ; ticket 250.
-- Impact : catalogue, panier, boutiques, frontend (refus 403 et pagination).
-  Non traité : point 5 (staging en retard, déploiement) et point 6
-  (`recipient_phone` = téléphone payeur PawaPay, décision produit).
-### D-081 — Une photo doit venir d'une upload-session du même produit (ticket coord 249)
-- Date : 2026-12-03
-- Phase / sous-lot : ticket 249
-- Décision : DiddiShop mémorise sur le produit les `file_id` émis par ses
-  upload-sessions (`pending_photo_file_ids`, 16 au plus) et n'attache une photo
-  que si son `file_id` y figure. Refus : 409 CONFLICT.
-- Pourquoi : DiddiFiles ne connaît que l'identité technique de DiddiShop et ne
-  renvoie ni propriétaire ni métadonnées ; un vendeur pouvait attacher le
-  fichier d'un autre.
-- Alternatives écartées : demander à DiddiFiles le `product_id` (non exposé) ;
-  table dédiée avec migration (inutile, le produit est stocké en JSON).
-- Source : Agent (à valider) ; ticket 249.
-- Impact : catalogue. Un fichier téléversé avant ce correctif et pas encore
-  attaché doit être renvoyé via une nouvelle upload-session.
+- Phase / sous-lot : suite du ticket coord 235 (étape 6 de ADOPTING.md)
+- Décision : chaque module suit `domain/entities.py`, `application/{ports,use_cases}.py`,
+  `infra/repositories.py`, `presentation/{router,schemas}.py` ; `finance` et `webhooks`
+  deviennent des modules ; `core/observability` devient un package ;
+  `shared_kernel/contracts/events.py` devient `shared_kernel/events/contracts.py` ;
+  `core/outbox.py` devient `shared_kernel/events/outbox.py` ; `workers/outbox_worker.py`
+  devient `workers/outbox_publisher.py`. Déplacements purs, sans changement de comportement.
+- Pourquoi : suivre le squelette au maximum ; le garde-fou ne voyait pas les fichiers à plat.
+- Alternatives écartées : mettre l'outbox pur dans `shared_kernel/infra/events/` (la couche
+  application l'importe, ce qui créerait des violations) ; copier tout le squelette
+  (observabilité, erreurs, idempotence) en même temps (changement de comportement,
+  ticket séparé).
+- Source : Utilisateur (« suivre l'exemple du squelette au maximum »).
+- Impact : tous les imports. OpenAPI identique, 261 tests, baseline ruff de 13 à 4 erreurs,
+  baseline architecture de 1 à 2 lignes (observability lit la corrélation).
+
+### D-093 — Les modules portefeuille et faits Rewards suivent l'architecture du squelette
+- Date : 2026-12-08
+- Phase / sous-lot : intégration des branches (garde d'architecture de la branche 235 et réorganisation en couches)
+- Décision : le portefeuille vendeur (`modules/wallet`) et les faits Rewards (`modules/rewards`) sont rangés en
+  `domain / application / infra / presentation`. Le métier n'importe ni `httpx`, ni `sqlalchemy`, ni `fastapi` :
+  les erreurs HTTP de DiddiPay et de Rewards passent par une exception du port (`PayoutGatewayError`,
+  `RewardsServiceError`), levée par l'adaptateur (`integrations/payout_gateway.py`, `integrations/diddirewards.py`).
+  La commande de rattrapage vit dans `workers/` (seul endroit, avec `core/`, où les réglages se lisent).
+  Aucune règle de la garde ni de ruff n'a été assouplie ; la baseline n'a pas changé.
+- Pourquoi : la garde d'architecture refusait le code neuf (10 erreurs ruff et un test) dès que la branche 235 était fusionnée.
+- Alternatives écartées : ajouter des exceptions ou des lignes à la baseline ; ignorer `TID251` pour ces fichiers.
+- Source : Utilisateur (« se conformer d'abord à l'architecture en place, c'est absolu ») ; Agent pour l'exécution.
+- Impact : modules `wallet`, `rewards`, adaptateurs DiddiPay et Rewards, lifespan, tests (imports, `PayoutGatewayError`).
+
+### D-094 — Résultat des remboursements : événements `diddipay.refund.*.v1` (ticket coord 279)
+- Date : 2026-12-09
+- Phase / sous-lot : ticket 279 (suite des tickets 253 et 278)
+- Décision : le webhook DiddiPay traite `diddipay.refund.succeeded.v1` (règle la commande comme un
+  `payment.refunded`), `...failed.v1` (la commande reste `REFUND_PENDING`, marquée `metadata.refund_failed`,
+  log `refund.failed`) et ignore `...unknown.v1`. Le remboursement est reconnu par son `refund_id`, sinon par
+  le montant demandé sur une commande en attente sans `refund_id` ; en cas d'ambiguïté rien n'est deviné. Un
+  événement rejoué est sans effet. La boucle de relecture de 60 s (D-084) reste le filet de sécurité.
+- Pourquoi : D-084 supposait que DiddiPay n'envoyait aucun résultat ; il l'envoie déjà, sous d'autres noms
+  (ticket 279, vérifié par DiddiPay sur son staging : 8 remboursements, 8 événements livrés puis ignorés).
+- Alternatives écartées : obtenir `payment.refunded` de DiddiPay (deux noms pour un même fait, Go et Send
+  dépendent des noms actuels) ; demander `refunded_amount` dans l'événement (non nécessaire).
+- Source : Utilisateur (suivi des tickets) ; Agent (à valider) pour la reconnaissance par montant.
+- Impact : finance (`handle_refund_event`), webhook DiddiPay, guide remboursements. Remplace en partie D-084
+  (« DiddiPay n'envoie pas de callback de résultat »).
+
+### D-095 — Retraits : contrat de payout confirmé par DiddiPay (ticket coord 323)
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur, corrections W4 après la réponse de DiddiPay au ticket 323
+- Décision : le callback `payout.*` porte la raison d'échec dans `failure_reason` (valeurs stables :
+  `insufficient_funds`, `operator_refused`, `invalid_phone`…) : Shop la lit (et garde `failure_code` en repli).
+  Les réseaux acceptés pour un bénéficiaire sont `orange`, `mtn` et `moov` : `wave` est retiré, DiddiPay ne
+  paie les payouts que par PawaPay (un payout `wave` serait refusé 422). DiddiPay ne prend aucun frais de retrait :
+  les frais restent ceux de Shop (D-091).
+- Pourquoi : écarts entre mon hypothèse (D-091) et le contrat réel de DiddiPay (`docs/diddipay-payouts-contract-v1.md`).
+- Alternatives écartées : garder `wave` et laisser DiddiPay refuser (le vendeur apprendrait l'erreur après coup).
+- Source : réponse de DiddiPay au ticket 323 ; l'utilisateur a demandé la correction de la raison d'échec.
+- Impact : module wallet (retraits), référence des routes.
+
+### D-096 — Libération des gains retenus (portefeuille vendeur, lot W5)
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur W5
+- Décision : quand `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS` est supérieur à 0, un gain est crédité en `pending` avec sa
+  date de libération (`delivered_at` + délai, dans la ligne). Une boucle (`WALLET_FUNDS_RELEASE_INTERVAL_SECONDS`,
+  60 s, 0 coupe) écrit une ligne `order_released` par commande dont la date est passée : `pending` vers
+  `available`, pour ce qui reste en `pending` (un remboursement a pu en reprendre une part, D-090). Une
+  réclamation ouverte sur la commande garde l'argent retenu ; la boucle le libère dès qu'elle est décidée en
+  faveur du vendeur, ou la reprise (W3) le prend dans `pending` si elle l'est pour l'acheteur. Idempotent :
+  une seule ligne par commande. Sans date stockée, repli sur la création de la ligne + le délai.
+- Pourquoi : c'est la retenue de la V2 sans séquestre chez DiddiPay : le vendeur ne peut retirer qu'après le délai
+  et sans litige. Avec un délai de 0 (V1) rien n'est retenu, la boucle n'a rien à faire.
+- Alternatives écartées : libérer à la lecture du solde (pas de ligne, pas d'historique) ; un compteur par commande
+  dans la table des commandes (couplage avec les commandes).
+- Source : Utilisateur (cadrage du portefeuille, délai de retenue variable) ; Agent (à valider) pour le repli.
+- Impact : module wallet (`release_due_funds`, `list_pending_orders`, type `order_released`), lifespan, settings.
+- Vérifié : tests unitaires ; sur PostgreSQL 16 jetable (Docker), la requête de regroupement ne liste que les
+  commandes qui retiennent encore de l'argent, quatre balayages simultanés libèrent chaque commande une fois.
+
+### D-097 — Bonus Rewards crédités dans le portefeuille vendeur (lot W6, décisions D13/D14 de coord)
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur W6 (remplace la limite « actions non traitées » de D-087)
+- Décision : une `action` `credit_professional` de Rewards (dans la réponse d'un fait, ou relue par
+  `GET .../actions?status=pending` toutes les 60 s, `REWARDS_ACTIONS_INTERVAL_SECONDS`) écrit UNE ligne
+  `rewards_bonus` du portefeuille, idempotente par `diddishop:rewards-action:{action_id}`, directement en `available`,
+  jamais reprise ; puis Shop confirme à Rewards `POST .../actions/{id}/done` avec `{status: done, reference: <id de la
+  ligne>}`. Si la confirmation échoue, l'action revient : le crédit n'est pas refait, la confirmation si. Montant
+  invalide, devise autre que XOF ou professionnel sans boutique : `failed` avec une raison (Rewards remet l'action à
+  l'état en attente). Le professionnel est le propriétaire des boutiques (`professional_id` du fait `order.paid`) ;
+  s'il en a plusieurs, la boutique qui a gagné de l'argent en dernier reçoit le bonus (sinon la première active).
+  Un type d'action inconnu est ignoré sans confirmation. Un échec du traitement des actions ne fait jamais revenir
+  le fait déjà livré.
+- Pourquoi : D13/D14 (coord, 2026-11-25) : chaque service tient le portefeuille de ses professionnels et crédite les
+  bonus ; sans cela Rewards redemande les mêmes actions sans fin et les vendeurs ne touchent rien.
+- Alternatives écartées : créditer le portefeuille par propriétaire (écarté : un portefeuille par boutique) ;
+  confirmer avant d'écrire la ligne ; reprendre un bonus lors d'un remboursement (interdit par la décision de coord).
+- Source : décision de coord D13/D14 ; contrat lu dans le code de DiddiRewards (`benefits_adapter.py`) ; Agent (à valider)
+  pour le choix de la boutique d'un propriétaire à plusieurs boutiques.
+- Impact : module wallet (`rewards_bonus.py`, type `rewards_bonus`), envoi des faits (hook des actions), adaptateur
+  Rewards (`pending_actions`, `confirm_action`), lifespan, settings.
+- Non vérifié : contre DiddiRewards staging (ticket 320 sans réponse). Le contrat vient de leur code, pas d'un appel réel.

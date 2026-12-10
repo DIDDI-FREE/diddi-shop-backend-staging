@@ -2,12 +2,12 @@
 import pytest
 
 from app_base.core.errors import ConflictError
-from app_base.modules.cart.domain import CartLine
-from app_base.modules.cart.infra import InMemoryCartRepository
-from app_base.modules.catalog.domain import Product, ProductStatus
-from app_base.modules.catalog.infra import InMemoryProductRepository
+from app_base.modules.cart.domain.entities import CartLine
+from app_base.modules.cart.infra.repositories import InMemoryCartRepository
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
 from app_base.modules.checkout.application.checkout_service import CheckoutApplicationService
-from app_base.modules.checkout.infra import InMemoryCheckoutRepository
+from app_base.modules.checkout.infra.repositories import InMemoryCheckoutRepository
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository

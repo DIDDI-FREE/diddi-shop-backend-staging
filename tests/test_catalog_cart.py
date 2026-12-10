@@ -1,12 +1,12 @@
 import pytest
 
 from app_base.core.errors import ConflictError
-from app_base.modules.cart.application import CartService
-from app_base.modules.cart.infra import InMemoryCartRepository
-from app_base.modules.catalog.application import CatalogService
-from app_base.modules.catalog.infra import InMemoryProductRepository
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
+from app_base.modules.cart.application.use_cases import CartService
+from app_base.modules.cart.infra.repositories import InMemoryCartRepository
+from app_base.modules.catalog.application.use_cases import CatalogService
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
 
 
 @pytest.mark.asyncio
@@ -27,7 +27,7 @@ async def test_product_publication_and_cart_grouping():
 @pytest.mark.asyncio
 async def test_stock_decrement_and_restore_are_idempotent():
     repo = InMemoryProductRepository()
-    from app_base.modules.catalog.domain import Product, ProductStatus
+    from app_base.modules.catalog.domain.entities import Product, ProductStatus
     product = Product("p1", "s1", "Item", "", 100, "XOF", 1, "misc", [], ProductStatus.PUBLISHED)
     await repo.save(product)
     await repo.apply_stock("p1", -1, "checkout:1:p1")

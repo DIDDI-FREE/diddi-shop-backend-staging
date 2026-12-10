@@ -1,3 +1,6 @@
+import logging
+
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -12,19 +15,23 @@ from app_base.core.lifespan import lifespan
 from app_base.core.middleware import CorrelationMiddleware
 from app_base.modules.admin.presentation.router import router as admin_router
 from app_base.modules.campaigns.presentation.router import router as campaigns_router
-from app_base.modules.cart.router import router as cart_router
-from app_base.modules.catalog.router import router as catalog_router
-from app_base.modules.checkout.return_router import router as payment_return_router
-from app_base.modules.checkout.router import router as checkout_router
-from app_base.modules.claims.router import router as claims_router
+from app_base.modules.cart.presentation.router import router as cart_router
+from app_base.modules.catalog.presentation.router import router as catalog_router
+from app_base.modules.checkout.presentation.return_router import router as payment_return_router
+from app_base.modules.checkout.presentation.router import router as checkout_router
+from app_base.modules.claims.presentation.router import router as claims_router
 from app_base.modules.comms.presentation.router import router as comms_router
-from app_base.modules.delivery.router import router as delivery_router
+from app_base.modules.delivery.presentation.router import router as delivery_router
 from app_base.modules.observability.presentation.router import router as observability_router
 from app_base.modules.orders.presentation.router import router as orders_router
 from app_base.modules.rewards.presentation.router import router as rewards_router
-from app_base.modules.shops.router import router as shops_router
+from app_base.modules.shops.presentation.router import router as shops_router
 from app_base.modules.support.presentation.router import router as support_router
-from app_base.modules.webhooks import router as webhooks_router
+from app_base.modules.wallet.presentation.router import admin_router as wallet_admin_router
+from app_base.modules.wallet.presentation.router import router as wallet_router
+from app_base.modules.webhooks.presentation.router import router as webhooks_router
+
+logger = logging.getLogger("diddi_shop.api")
 
 app = FastAPI(title="DiddiShop", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CorrelationMiddleware)
@@ -52,6 +59,30 @@ async def handle_domain_error(_request: Request, exc: DiddiShopError):
     if exc.details is not None:
         content["details"] = exc.details
     return JSONResponse(status_code=exc.status_code, content=content)
+
+
+# What the client is told when another service answers with an HTTP error. The
+# body of the upstream answer is never forwarded.
+_UPSTREAM_ERRORS = {
+    404: (404, "NOT_FOUND", "the requested resource was not found"),
+    409: (409, "CONFLICT", "the request conflicts with the current state"),
+}
+
+
+@app.exception_handler(httpx.HTTPStatusError)
+async def handle_upstream_error(_request: Request, exc: httpx.HTTPStatusError):
+    upstream_status = exc.response.status_code
+    status_code, code, message = _UPSTREAM_ERRORS.get(
+        upstream_status, (502, "UPSTREAM_ERROR", "a dependent service refused or failed the request"),
+    )
+    logger.warning(
+        "Upstream HTTP error",
+        extra={"upstream_status": upstream_status, "upstream_host": exc.request.url.host},
+    )
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": code, "message": message, "details": {"upstream_status": upstream_status}},
+    )
 
 
 @app.exception_handler(RequestValidationError)
@@ -97,6 +128,8 @@ app.include_router(comms_router)
 app.include_router(observability_router)
 app.include_router(rewards_router)
 app.include_router(support_router)
+app.include_router(wallet_router)
+app.include_router(wallet_admin_router)
 app.include_router(webhooks_router)
 
 

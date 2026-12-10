@@ -24,3 +24,10 @@ class InMemoryOrderRepository:
 
     async def list_by_fulfillment_status(self, status: FulfillmentStatus, limit: int) -> list[Order]:
         return [order for order in self._orders.values() if order.fulfillment_status == status][:limit]
+
+    async def list_page(
+        self, *, statuses: list[FulfillmentStatus], after_id: str | None = None, limit: int = 200
+    ) -> list[Order]:
+        wanted = set(statuses)
+        rows = sorted((o for o in self._orders.values() if o.fulfillment_status in wanted), key=lambda o: o.id)
+        return [o for o in rows if after_id is None or o.id > after_id][:limit]

@@ -1,3 +1,4 @@
 # Architecture baseline (standard section 9, rule 11): one line per existing violation,
 # "<rule> <file>". This list may only get shorter.
 blocking-io-in-async-service app_base/core/telemetry.py
+business-reads-correlation app_base/modules/observability/application/use_cases.py

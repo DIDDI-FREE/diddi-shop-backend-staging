@@ -4,14 +4,14 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app_base.core.errors import ConflictError
-from app_base.core.outbox import OutboxMessage, append_outbox, new_outbox_message
-from app_base.modules.cart.domain import CartRepository
-from app_base.modules.catalog.domain import ProductRepository
-from app_base.modules.checkout.domain import Checkout, CheckoutRepository, CheckoutStatus
+from app_base.modules.cart.domain.entities import CartRepository
+from app_base.modules.catalog.domain.entities import ProductRepository
+from app_base.modules.checkout.domain.entities import Checkout, CheckoutRepository, CheckoutStatus
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
+from app_base.modules.orders.domain.financial import build_financial_snapshot
 from app_base.modules.orders.domain.interfaces import OrderRepository
-from app_base.modules.rewards.application import RewardsService
-from app_base.modules.shops.domain import ShopRepository
+from app_base.modules.rewards.application.use_cases import RewardsService
+from app_base.modules.shops.domain.entities import ShopRepository
 from app_base.shared_kernel.contracts.payments import (
     DEFAULT_PAYMENT_RETURN_URL,
     PaymentReturnOptions,
@@ -19,6 +19,7 @@ from app_base.shared_kernel.contracts.payments import (
     require_payment_return,
     valid_customer_phone,
 )
+from app_base.shared_kernel.events.outbox import OutboxMessage, append_outbox, new_outbox_message
 from app_base.shared_kernel.money import ceil_xof
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,7 @@ class CheckoutApplicationService:
     shops: ShopRepository | None = None
     rewards: RewardsService | None = None
     seller_confirmation_hours: int = 24
+    seller_commission_bps: int = 1000
     diddisend_service_user_id: str = ""
     diddisend_sender_phone: str = ""
     diddisend_sender_email: str = ""
@@ -216,6 +218,12 @@ class CheckoutApplicationService:
                         -item["quantity"],
                         f"checkout:{checkout_id}:product:{item['product'].id}",
                     )
+                snapshot = build_financial_snapshot(
+                    items_total_minor=items_total,
+                    delivery_fee_minor=delivery_fee,
+                    discount_minor=reward_discount,
+                    commission_bps=self.seller_commission_bps,
+                )
                 order = Order(
                     id=order_id,
                     shop_id=shop_id,
@@ -226,6 +234,7 @@ class CheckoutApplicationService:
                         "items_total": items_total,
                         "delivery_fee": delivery_fee,
                         "rewards_discount_minor": reward_discount,
+                        "financial": snapshot.to_dict(),
                         "rewards": self.rewards.to_metadata(reward_reservation) if reward_reservation else None,
                         "lines": [
                             {

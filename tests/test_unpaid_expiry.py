@@ -6,9 +6,9 @@ import pytest
 
 from app_base.integrations.checkout_ports import DiddiPayPaymentIntentPort
 from app_base.modules.checkout.application.expiry import UnpaidOrderExpiryService
-from app_base.modules.checkout.domain import CheckoutStatus
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.checkout.domain.entities import CheckoutStatus
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, PaymentStatus
 from tests.test_failed_payment_stock import _checkout

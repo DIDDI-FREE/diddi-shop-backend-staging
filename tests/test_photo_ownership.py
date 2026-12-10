@@ -2,10 +2,10 @@
 import pytest
 
 from app_base.core.errors import ConflictError
-from app_base.modules.catalog.application import CatalogService
-from app_base.modules.catalog.infra import InMemoryProductRepository
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
+from app_base.modules.catalog.application.use_cases import CatalogService
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
 
 
 class Files:

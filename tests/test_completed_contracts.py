@@ -9,27 +9,27 @@ from app_base.core.errors import (
     DeliveryAlreadyPickedUpError,
     NotFoundError,
 )
-from app_base.modules.cart.application import CartService
-from app_base.modules.cart.domain import CartLine
-from app_base.modules.cart.infra import InMemoryCartRepository
-from app_base.modules.catalog.application import CatalogService
-from app_base.modules.catalog.domain import Product, ProductStatus
-from app_base.modules.catalog.infra import InMemoryProductRepository
+from app_base.modules.cart.application.use_cases import CartService
+from app_base.modules.cart.domain.entities import CartLine
+from app_base.modules.cart.infra.repositories import InMemoryCartRepository
+from app_base.modules.catalog.application.use_cases import CatalogService
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
 from app_base.modules.checkout.application.checkout_service import (
     CheckoutApplicationService,
     DeliveryQuotePort,
     PaymentIntentPort,
 )
-from app_base.modules.checkout.domain import Checkout, CheckoutStatus
-from app_base.modules.checkout.infra import InMemoryCheckoutRepository
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.delivery.domain import DeliveryProjection, DeliveryStatus
-from app_base.modules.finance import FinanceService
+from app_base.modules.checkout.domain.entities import Checkout, CheckoutStatus
+from app_base.modules.checkout.infra.repositories import InMemoryCheckoutRepository
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.delivery.domain.entities import DeliveryProjection, DeliveryStatus
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
 
 
 @pytest.mark.asyncio

@@ -1,12 +1,15 @@
+import logging
 from time import monotonic
 from uuid import uuid4
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from app_base.core.observability import log_event
 from app_base.core.request_context import RequestContext, set_request_context
+
+logger = logging.getLogger("diddi_shop.api")
 
 
 class CorrelationMiddleware(BaseHTTPMiddleware):
@@ -25,7 +28,14 @@ class CorrelationMiddleware(BaseHTTPMiddleware):
                 status="error",
                 duration_ms=round((monotonic() - started) * 1000),
             )
-            raise
+            logger.exception("Unhandled error", extra={"request_id": request_id})
+            # Answer here, inside the correlation scope, so even an unexpected
+            # failure is JSON and carries the request id (never the exception text).
+            return JSONResponse(
+                status_code=500,
+                content={"error": "INTERNAL_ERROR", "message": "internal server error"},
+                headers={"X-Request-ID": request_id, "X-Correlation-ID": correlation_id},
+            )
         route = request.scope.get("route")
         route_template = getattr(route, "path", None) or request.scope.get("path", "unknown")
         log_event(

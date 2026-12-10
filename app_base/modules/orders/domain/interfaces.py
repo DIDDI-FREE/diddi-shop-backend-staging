@@ -1,7 +1,7 @@
 from typing import Protocol
 
-from app_base.core.outbox import OutboxMessage
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
+from app_base.shared_kernel.events.outbox import OutboxMessage
 
 
 class OrderRepository(Protocol):
@@ -11,6 +11,11 @@ class OrderRepository(Protocol):
     async def list_for_shop(self, shop_id: str) -> list[Order]: ...
     async def list_by_payment_status(self, status: PaymentStatus, limit: int) -> list[Order]: ...
     async def list_by_fulfillment_status(self, status: FulfillmentStatus, limit: int) -> list[Order]: ...
+    async def list_page(
+        self, *, statuses: list[FulfillmentStatus], after_id: str | None = None, limit: int = 200
+    ) -> list[Order]:
+        """Orders in these statuses, ordered by id, strictly after `after_id`: for one-off scans."""
+        ...
 
 
 class OrderEventPublisher(Protocol):

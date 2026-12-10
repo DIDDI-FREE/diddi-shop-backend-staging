@@ -19,39 +19,40 @@ from app_base.core.database import build_engine, build_session_factory
 from app_base.core.durable_stores import SqlIdempotencyStore, SqlInboxStore, SqlOutboxStore
 from app_base.core.idempotency import InMemoryIdempotencyStore
 from app_base.core.integration_registry import build_integrations
-from app_base.core.outbox import OutboxMessage
 from app_base.core.settings import get_settings
 from app_base.core.telemetry import configure_telemetry
 from app_base.integrations.checkout_ports import (
     DiddiPayPaymentIntentPort,
     DiddiSendDeliveryQuotePort,
 )
-from app_base.modules.admin.application import AdminService
-from app_base.modules.audit.application import AuditService
-from app_base.modules.cart.application import CartService
-from app_base.modules.cart.infra import InMemoryCartRepository
-from app_base.modules.catalog.application import CatalogService
-from app_base.modules.catalog.infra import InMemoryProductRepository
+from app_base.integrations.payout_gateway import DiddiPayPayoutGateway
+from app_base.modules.admin.application.use_cases import AdminService
+from app_base.modules.audit.application.use_cases import AuditService
+from app_base.modules.cart.application.use_cases import CartService
+from app_base.modules.cart.infra.repositories import InMemoryCartRepository
+from app_base.modules.catalog.application.use_cases import CatalogService
+from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
 from app_base.modules.checkout.application.checkout_service import CheckoutApplicationService
 from app_base.modules.checkout.application.expiry import UnpaidOrderExpiryService
-from app_base.modules.checkout.infra import InMemoryCheckoutRepository
-from app_base.modules.claims.infra import InMemoryClaimRepository
-from app_base.modules.comms.application import CommunicationService
-from app_base.modules.delivery.application import DeliveryService
-from app_base.modules.delivery.infra import InMemoryDeliveryRepository
-from app_base.modules.finance import FinanceService
+from app_base.modules.checkout.infra.repositories import InMemoryCheckoutRepository
+from app_base.modules.claims.infra.repositories import InMemoryClaimRepository
+from app_base.modules.comms.application.use_cases import CommunicationService
+from app_base.modules.delivery.application.use_cases import DeliveryService
+from app_base.modules.delivery.infra.repositories import InMemoryDeliveryRepository
+from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.rewards.application import RewardsService
-from app_base.modules.rewards.facts import (
-    InMemoryRewardFactStore,
-    RewardFactReporter,
-    RewardFactSender,
-)
-from app_base.modules.rewards.facts_store import SqlRewardFactStore
-from app_base.modules.shops.application import ShopService
-from app_base.modules.shops.infra import InMemoryShopRepository
-from app_base.modules.support.application import SupportContextService
+from app_base.modules.rewards.application.facts import RewardFactReporter, RewardFactSender
+from app_base.modules.rewards.application.use_cases import RewardsService
+from app_base.modules.rewards.infra.facts_store import InMemoryRewardFactStore, SqlRewardFactStore
+from app_base.modules.shops.application.use_cases import ShopService
+from app_base.modules.shops.infra.repositories import InMemoryShopRepository
+from app_base.modules.support.application.use_cases import SupportContextService
+from app_base.modules.wallet.application.rewards_bonus import RewardsBonusService
+from app_base.modules.wallet.application.use_cases import SellerWalletService
+from app_base.modules.wallet.application.withdrawals import WithdrawalService
+from app_base.modules.wallet.infra.repositories import InMemoryWalletRepository, SqlWalletRepository
+from app_base.shared_kernel.events.outbox import OutboxMessage
 from app_base.workers.in_memory_inbox import InMemoryProcessedEvents
 from app_base.workers.periodic import run_periodically
 from app_base.workers.refund_reconciliation import run_refund_reconciliation
@@ -97,6 +98,30 @@ async def lifespan(app: FastAPI):
         app.state.claim_repository = SqlClaimRepository(app.state.db_session_factory)
         app.state.delivery_repository = SqlDeliveryRepository(app.state.db_session_factory)
     app.state.shop_service = ShopService(app.state.shop_repository)
+    app.state.wallet_repository = (
+        InMemoryWalletRepository()
+        if app.state.settings.environment == "development"
+        else SqlWalletRepository(app.state.db_session_factory)
+    )
+    app.state.wallet_service = SellerWalletService(
+        app.state.wallet_repository,
+        app.state.shop_repository,
+        funds_hold_hours=app.state.settings.seller_funds_hold_hours,
+        claims=app.state.claim_repository,
+    )
+    app.state.rewards_bonus_service = RewardsBonusService(
+        app.state.wallet_repository, app.state.shop_repository, app.state.integrations.diddirewards
+    )
+    app.state.withdrawal_service = WithdrawalService(
+        app.state.wallet_repository,
+        app.state.wallet_service,
+        DiddiPayPayoutGateway(app.state.integrations.diddipay),
+        app.state.claim_repository,
+        minimum_xof=app.state.settings.seller_min_withdrawal_xof,
+        fee_xof=app.state.settings.seller_withdrawal_fee_xof,
+        quote_ttl_seconds=app.state.settings.seller_withdrawal_quote_ttl_seconds,
+        reconciliation_interval_seconds=app.state.settings.withdrawal_reconciliation_interval_seconds or 60,
+    )
     app.state.catalog_service = CatalogService(
         app.state.product_repository,
         app.state.shop_repository,
@@ -115,6 +140,7 @@ async def lifespan(app: FastAPI):
         shops=app.state.shop_repository,
         rewards=app.state.rewards_service,
         seller_confirmation_hours=app.state.settings.order_seller_confirmation_hours,
+        seller_commission_bps=app.state.settings.seller_commission_bps,
         diddisend_service_user_id=app.state.settings.diddisend_service_user_id,
         diddisend_sender_phone=app.state.settings.diddisend_sender_phone,
         diddisend_sender_email=app.state.settings.diddisend_sender_email,
@@ -138,6 +164,7 @@ async def lifespan(app: FastAPI):
         seller_release_enabled=app.state.settings.seller_release_enabled,
         diddisend_sender_phone=app.state.settings.diddisend_sender_phone,
         diddisend_sender_email=app.state.settings.diddisend_sender_email,
+        wallet=app.state.wallet_service,
     )
     app.state.finance_service = FinanceService(
         app.state.order_service,
@@ -148,6 +175,7 @@ async def lifespan(app: FastAPI):
         seller_release_enabled=app.state.settings.seller_release_enabled,
         rewards=app.state.rewards_service,
         claim_window_hours=app.state.settings.claim_window_hours,
+        wallet=app.state.wallet_service,
     )
     app.state.communication_service = CommunicationService(app.state.integrations.diddicomms)
     app.state.audit_service = AuditService(
@@ -177,6 +205,7 @@ async def lifespan(app: FastAPI):
                 sender = RewardFactSender(
                     fact_store, app.state.integrations.diddirewards,
                     retention_days=settings.rewards_facts_retention_days,
+                    actions_handler=app.state.rewards_bonus_service.handle_actions,
                 )
                 background.append(asyncio.create_task(run_periodically(
                     "send-rewards-facts", sender.run_once, settings.rewards_facts_interval_seconds)))
@@ -192,6 +221,18 @@ async def lifespan(app: FastAPI):
                 )
                 background.append(asyncio.create_task(run_periodically(
                     "expire-unpaid-orders", expiry.expire_unpaid, settings.expiry_sweep_interval_seconds)))
+            if settings.withdrawal_reconciliation_interval_seconds > 0:
+                background.append(asyncio.create_task(run_periodically(
+                    "reconcile-withdrawals", app.state.withdrawal_service.reconcile_due,
+                    settings.withdrawal_reconciliation_interval_seconds)))
+            if settings.rewards_actions_interval_seconds > 0 and settings.diddirewards_base_url:
+                background.append(asyncio.create_task(run_periodically(
+                    "credit-rewards-bonuses", app.state.rewards_bonus_service.process_pending,
+                    settings.rewards_actions_interval_seconds)))
+            if settings.wallet_funds_release_interval_seconds > 0:
+                background.append(asyncio.create_task(run_periodically(
+                    "release-seller-funds", app.state.wallet_service.release_due_funds,
+                    settings.wallet_funds_release_interval_seconds)))
         yield
     finally:
         for task in background:

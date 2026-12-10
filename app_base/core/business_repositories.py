@@ -15,13 +15,13 @@ from app_base.core.business_models import (
     StockOperationRecord,
 )
 from app_base.core.errors import ConflictError, DiddiShopError
-from app_base.modules.cart.domain import Cart, CartLine
-from app_base.modules.catalog.domain import Product, ProductStatus
-from app_base.modules.checkout.domain import Checkout
-from app_base.modules.claims.domain import Claim
-from app_base.modules.delivery.domain import DeliveryProjection
+from app_base.modules.cart.domain.entities import Cart, CartLine
+from app_base.modules.catalog.domain.entities import Product, ProductStatus
+from app_base.modules.checkout.domain.entities import Checkout
+from app_base.modules.claims.domain.entities import Claim
+from app_base.modules.delivery.domain.entities import DeliveryProjection
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
-from app_base.modules.shops.domain import Shop
+from app_base.modules.shops.domain.entities import Shop
 from app_base.shared_kernel.money import normalize_money_tree
 
 
@@ -235,6 +235,14 @@ class SqlOrderRepository:
             )
             return [Order(**_load(row.payload)) for row in result.scalars()]
 
+    async def list_page(self, *, statuses, after_id=None, limit=200) -> list[Order]:
+        query = select(OrderRecord).where(OrderRecord.fulfillment_status.in_([s.value for s in statuses]))
+        if after_id is not None:
+            query = query.where(OrderRecord.id > after_id)
+        async with self.factory() as session:
+            result = await session.execute(query.order_by(OrderRecord.id).limit(limit))
+            return [Order(**_load(row.payload)) for row in result.scalars()]
+
 
 class SqlClaimRepository:
     def __init__(self, factory: async_sessionmaker[AsyncSession]):
@@ -268,6 +276,11 @@ class SqlClaimRepository:
             )
             row = result.scalars().first()
             return Claim(**_load(row.payload)) if row else None
+
+    async def list_open_order_ids(self) -> list[str]:
+        async with self.factory() as session:
+            result = await session.execute(select(ClaimRecord.order_id).where(ClaimRecord.status == "open"))
+            return list(result.scalars())
 
 
 class SqlDeliveryRepository:

@@ -112,8 +112,15 @@ permet le rejeu idempotent ; aucun second paiement n’est créé.
 
 Les événements utiles sont `delivery.created`, `delivery.picked_up`,
 `delivery.in_transit`, `delivery.delivered`, `delivery.failed` et
-`delivery.returned`. Ils entrent par le webhook signé, passent par l’inbox et
-mettent à jour la projection locale.
+`delivery.returned`, plus `delivery.assigned`, `delivery.cancelled` et
+`delivery.no_courier_found`. Ils entrent par le webhook signé, passent par
+l’inbox et mettent à jour la projection locale. `delivery.cancelled` et
+`delivery.no_courier_found` annulent la commande, rendent le stock et
+demandent le remboursement, sans rappeler l’annulation DiddiSend.
+
+Le PIN de livraison (`pins.delivery_pin`) n’est renvoyé par DiddiSend qu’à la
+création. DiddiShop le conserve comme `dropoff_code` ; seul l’acheteur et les
+opérateurs le voient, jamais le vendeur.
 
 Quand DiddiSend fournit `eta_minutes` ou
 `estimated_duration_minutes` dans la réponse de création ou un événement,

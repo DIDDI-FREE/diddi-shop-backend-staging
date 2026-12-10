@@ -39,6 +39,12 @@ Codes : `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404),
 `NOT_CONFIGURED` (503), `RATE_LIMITED` (429) et `HTTP_ERROR` pour les autres
 erreurs HTTP. Les réponses de validation peuvent aussi contenir `details`.
 
+Quand un autre service (DiddiFiles, DiddiSend, DiddiPay...) répond par une erreur
+HTTP, DiddiShop ne transmet pas son corps : `404` et `409` amont restent
+`NOT_FOUND` et `CONFLICT` ; toute autre erreur amont devient `502
+UPSTREAM_ERROR`, avec `details.upstream_status`. Une erreur inattendue renvoie
+`500 INTERNAL_ERROR` en JSON. Toutes les réponses, erreurs comprises, portent
+`X-Request-ID` (ticket 244).
 Règles de statut (ticket 250) : agir sur la boutique ou le produit d'un autre
 vendeur donne `403 FORBIDDEN` ; un produit inconnu dans le panier, ou une ligne
 de panier absente, donne `404 NOT_FOUND` ; un produit existant mais non publié
@@ -118,6 +124,53 @@ valeurs existantes.
 - Réponse : `ShopResponse`, avec le statut et l’identifiant inchangés.
 - Erreurs : `VALIDATION_ERROR`, `UNAUTHENTICATED`, `CONFLICT` si la boutique
   n’appartient pas au vendeur, `NOT_FOUND` si elle n’existe pas.
+
+## Portefeuille vendeur
+
+### `GET /v1/seller/shops/{shop_id}/wallet`
+
+- Auth : `JWT vendeur` propriétaire de `shop_id`.
+- Réponse : `shop_id`, `currency`, `pending_minor` (gagné, retenu), `available_minor` (retirable,
+  peut être négatif), `reserved_minor` (retrait en cours), `debt_minor` (ce que la boutique doit si
+  `available_minor` est négatif, sinon 0), `beneficiary_configured`.
+- Une boutique sans crédit renvoie des soldes à 0.
+- Erreurs : `UNAUTHENTICATED`, `CONFLICT` si la boutique n'appartient pas au vendeur, `NOT_FOUND`.
+
+### `GET /v1/seller/shops/{shop_id}/wallet/entries`
+
+- Auth : idem. Paramètres : `limit` (1 à 100, défaut 50), `offset`, `order_id`.
+- Réponse : `items`, plus récentes d'abord ; chaque ligne : `id`, `type` (`order_pending`,
+  `order_available`, `order_released`, `order_reversed`, `rewards_bonus`), `amount_minor`, `pending_delta_minor`, `available_delta_minor`,
+  `reserved_delta_minor`, `order_id`, `details` (commission, articles, empreinte du snapshot),
+  `created_at`.
+- Le crédit est écrit à la livraison confirmée ; jamais au paiement. Une réclamation gagnée par
+  l'acheteur écrit `order_reversed` (part vendeur au prorata du remboursement).
+
+### Retraits du vendeur
+
+Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/seller/shops/{shop_id}/wallet`.
+
+- `PUT /beneficiary` : `{network: orange|mtn|moov, phone: "+2250700000000"}`. Réponse : le portefeuille,
+  avec `beneficiary` (réseau et numéro masqué). Erreur : `INVALID_BENEFICIARY`.
+- `POST /withdrawal-quotes` : `{amount_minor}`. Réponse : `quote_id`, `requested_minor`, `fee_minor`,
+  `payout_minor`, `expires_at`. Erreurs : `WITHDRAWAL_BELOW_MINIMUM` (avec `minimum_amount_minor`),
+  `WITHDRAWAL_FEE_EXCEEDS_AMOUNT`.
+- `POST /withdrawals` : en-tête `Idempotency-Key` obligatoire (8 à 128 caractères), corps `{amount_minor,
+  quote_id?}`. L'argent est réservé avant tout appel à DiddiPay. Réponse : `id`, `status`
+  (`pending`, `processing`, `succeeded`, `failed`, `disputed`), `requested_minor`, `fee_minor`,
+  `payout_minor`, `failure_reason`. Rejouer la même clé renvoie le même retrait. Erreurs :
+  `INSUFFICIENT_WALLET_BALANCE` (avec `available_minor`, donc aussi si le solde est négatif),
+  `PAYOUT_BENEFICIARY_NOT_CONFIGURED`, `WITHDRAWAL_BLOCKED_BY_CLAIM`, `WITHDRAWAL_QUOTE_EXPIRED`,
+  `WITHDRAWAL_QUOTE_MISMATCH`, `IDEMPOTENCY_CONFLICT`.
+- `GET /withdrawals` (`limit`, `offset`) et `GET /withdrawals/{id}` : suivi ; `processing` veut dire que
+  DiddiPay n'a pas encore répondu, l'argent reste réservé et Shop relit le résultat.
+
+### `GET /v1/admin/shop/seller-wallets`
+
+- Auth : admin, support ou service. Paramètres : `negative` (`true` : seulement les boutiques en dette),
+  `limit` (1 à 100), `offset`.
+- Réponse : `items` (portefeuille avec `owner_id`, `updated_at`, `debt_minor`), la plus endettée d'abord ;
+  `total_debt_minor` pour toutes les boutiques, pas seulement la page.
 
 ## Catalogue et médias
 
@@ -635,7 +688,9 @@ Ces routes sont des sondes internes et ne doivent pas être exposées au fronten
 - Déduplication : inbox `diddishop-diddisend` par `event_id`.
 - Événements : `delivery.created`, `delivery.assigned`,
   `delivery.picked_up`, `delivery.in_transit`, `delivery.delivered`,
-  `delivery.failed`, `delivery.returned`.
+  `delivery.failed`, `delivery.returned`, `delivery.cancelled`,
+  `delivery.no_courier_found`. Les deux derniers annulent la commande, rendent
+  le stock et demandent le remboursement (ticket 247).
 
 ## Contrats non HTTP
 

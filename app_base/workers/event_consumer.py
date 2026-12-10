@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable
 
-from app_base.shared_kernel.contracts.events import ExternalEvent
+from app_base.shared_kernel.events.contracts import ExternalEvent
 
 
 class ProcessedEventsPort:

@@ -34,21 +34,29 @@ doivent être idempotents et audités séparément.
 
 ## Fin d'un remboursement (`REFUND_PENDING` vers `REFUNDED`)
 
-DiddiPay n'envoie pas à DiddiShop de callback de résultat de remboursement (ticket
-278 à DiddiPay). DiddiShop termine donc le remboursement lui-même :
+DiddiPay envoie le résultat d'un remboursement à la cible de callback du module qui possède
+l'intent : `diddipay.refund.succeeded.v1`, `diddipay.refund.failed.v1` et
+`diddipay.refund.unknown.v1` (même enveloppe signée que `payment.succeeded`). Ces noms sont ceux de
+DiddiPay (tickets 278 et 279) : `payment.refunded` n'est jamais envoyé par DiddiPay.
 
 1. si la réponse de `POST /payment-intents/{id}/refunds` a le statut `succeeded`,
    la commande passe tout de suite à `REFUNDED` (ou `PARTIALLY_REFUNDED`) ;
-2. sinon une boucle de fond relit chaque minute l'intent DiddiPay
+2. sinon le callback `diddipay.refund.succeeded.v1` règle la commande en quelques secondes. Le
+   remboursement est reconnu par son `refund_id`, ou, avant que Shop ne l'ait enregistré, par le
+   montant demandé sur une commande en attente ; en cas d'ambiguïté Shop ne devine pas et laisse la
+   boucle ci-dessous trancher. `...failed.v1` laisse la commande en `REFUND_PENDING`, la marque
+   (`metadata.refund_failed`) et journalise `refund.failed` pour le support ; `...unknown.v1` est
+   ignoré (un résultat final suit) ;
+3. dans tous les cas une boucle de fond relit chaque minute l'intent DiddiPay
    (`GET /payment-intents/{id}`) : quand `refunded_amount` couvre le montant
    demandé, la commande est réglée, et la réclamation liée passe à
-   `refund_status=succeeded` ;
-3. une commande restée en `REFUND_PENDING` sans demande de remboursement envoyée
+   `refund_status=succeeded`. Elle rattrape un callback perdu ou ambigu ;
+4. une commande restée en `REFUND_PENDING` sans demande de remboursement envoyée
    (échec juste après l'annulation) est redemandée avec la même clé d'idempotence.
 
 Réglage : `REFUND_RECONCILIATION_INTERVAL_SECONDS` (défaut 60, `0` désactive la
-boucle). Un callback `payment.refunded` de DiddiPay, s'il arrive un jour, produit
-le même résultat (traitement idempotent).
+boucle). Régler un remboursement deux fois (callback puis boucle) est sans effet : le traitement
+est idempotent.
 
 ## V1 et V2
 

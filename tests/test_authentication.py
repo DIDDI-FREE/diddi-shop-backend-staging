@@ -76,3 +76,15 @@ async def test_service_token_verification_keeps_explicit_audience(monkeypatch):
 
     assert actor.actor_type == "service"
     assert captured["audience"] == "diddishop"
+
+
+@pytest.mark.parametrize("role,expected", [
+    ("admin", "admin"), ("backoffice", "admin"), ("support", "support"), ("service", "service"),
+    ("user", "user"),
+])
+def test_single_role_claim_maps_to_actor_type(role, expected):
+    assert actor_from_claims({"sub": "u1", "role": role}).actor_type == expected
+
+
+def test_roles_list_claim_still_works():
+    assert actor_from_claims({"sub": "u1", "roles": ["support"]}).actor_type == "support"

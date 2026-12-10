@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from app_base.core.outbox import new_outbox_message
-from app_base.workers.outbox_worker import publish_pending
+from app_base.shared_kernel.events.outbox import new_outbox_message
+from app_base.workers.outbox_publisher import publish_pending
 
 
 @pytest.mark.asyncio

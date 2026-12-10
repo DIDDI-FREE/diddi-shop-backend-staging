@@ -1,11 +1,11 @@
 import pytest
 
-from app_base.modules.delivery.application import DeliveryService
-from app_base.modules.delivery.infra import InMemoryDeliveryRepository
+from app_base.modules.delivery.application.use_cases import DeliveryService
+from app_base.modules.delivery.infra.repositories import InMemoryDeliveryRepository
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
-from app_base.modules.rewards.application import RewardsService
+from app_base.modules.rewards.application.use_cases import RewardsService
 from app_base.shared_kernel.contracts.rewards import CampaignSnapshot, RewardReservation
 
 

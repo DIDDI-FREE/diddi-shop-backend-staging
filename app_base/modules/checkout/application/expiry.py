@@ -3,7 +3,7 @@
 import logging
 from datetime import UTC, datetime, timedelta
 
-from app_base.modules.checkout.domain import CheckoutStatus
+from app_base.modules.checkout.domain.entities import CheckoutStatus
 from app_base.modules.orders.domain.entities import FulfillmentStatus
 
 logger = logging.getLogger("diddi_shop.expiry")
