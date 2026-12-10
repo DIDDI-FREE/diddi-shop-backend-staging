@@ -1378,3 +1378,18 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : `pyproject.toml`, `uv.lock`, `Dockerfile`, `Dockerfile.test`, fichiers dockerignore. Aucune ligne de code.
 - Vérifié : suite complète dans l'image de test (471 passés, 2 ignorés), image de l'application démarrée (`/health` 200,
   7 routes du portefeuille). Non vérifié : un déploiement réel sur Portainer (à faire par l'utilisateur).
+
+### D-100 — La part du vendeur est visible sur ses commandes (`seller_earnings`)
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur, affichage « vous gagnez X »
+- Décision : `OrderResponse` gagne un champ facultatif `seller_earnings` (articles, `commission_bps`, commission, `net_minor`,
+  `state` expected / credited / none), calculé depuis le snapshot figé à la création. Il n'est rempli que pour le propriétaire
+  de la boutique ; l'acheteur, un opérateur et la liste « mes commandes » de l'acheteur reçoivent `null`. Il est affiché dès
+  la création de la commande (état `expected`), pas seulement après la livraison.
+- Pourquoi : l'écran des commandes du vendeur ne pouvait pas montrer ce qu'il gagne ; la même réponse sert l'acheteur, qui
+  ne doit pas voir la commission.
+- Alternatives écartées : une route à part par commande (un appel de plus par ligne de liste) ; ne montrer que les lignes du
+  portefeuille après la livraison.
+- Source : Utilisateur (option A choisie, 2026-12-10) ; Agent (à valider) pour la règle des états.
+- Impact : `core/api_contracts.py`, routeur des commandes, doc des routes. Additif : rien ne casse.
+- Limite : un remboursement partiel n'est pas reflété dans ce champ (il est dans le registre du portefeuille).

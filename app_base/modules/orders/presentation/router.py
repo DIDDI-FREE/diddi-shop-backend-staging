@@ -26,18 +26,23 @@ def _decode_cursor(cursor: str) -> tuple[str, str]:
         raise HTTPException(status_code=422, detail="invalid orders cursor") from exc
 
 
-async def _authorize_order(request: Request, order_id: str, actor: Actor, *, seller_only: bool = False) -> None:
+async def _authorize_order(request: Request, order_id: str, actor: Actor, *, seller_only: bool = False) -> bool:
+    """Check the caller may see the order. Returns True when the caller is the shop owner.
+
+    The owner's view carries `seller_earnings`; the buyer's and an operator's never do.
+    """
     if actor.actor_type in {"admin", "support", "service"}:
-        return
+        return False
     order = await request.app.state.order_service.get(order_id)
     shop = await request.app.state.shop_service.get(order.shop_id)
     buyer_id = order.metadata.get("delivery_request", {}).get("customer_user_id")
     if seller_only:
         if actor.subject != shop.owner_id:
             raise HTTPException(status_code=403, detail="seller access required")
-        return
+        return True
     if actor.subject not in {buyer_id, shop.owner_id}:
         raise HTTPException(status_code=403, detail="order access denied")
+    return actor.subject == shop.owner_id
 
 
 @router.get("", response_model=OrderListResponse)
@@ -79,7 +84,7 @@ async def list_orders_to_confirm(
     orders = []
     for shop in shops:
         orders.extend(
-            order_response(order)
+            order_response(order, seller_view=True)
             for order in await service.list_for_shop(shop.id, status=FulfillmentStatus.TO_CONFIRM)
         )
     return {"items": orders}
@@ -92,8 +97,8 @@ async def get_order(
     actor: Actor = Depends(current_actor),
     service: OrderService = Depends(get_order_service),
 ):
-    await _authorize_order(request, order_id, actor)
-    return order_response(await service.get(order_id))
+    is_owner = await _authorize_order(request, order_id, actor)
+    return order_response(await service.get(order_id), seller_view=is_owner)
 
 
 @router.post("/{order_id}/transitions", response_model=OrderResponse)
@@ -104,8 +109,8 @@ async def transition_order(
     actor: Actor = Depends(current_actor),
     service: OrderService = Depends(get_order_service),
 ):
-    await _authorize_order(request, order_id, actor, seller_only=True)
-    return order_response(await service.transition(order_id, target, reason="api_command", actor="api"))
+    is_owner = await _authorize_order(request, order_id, actor, seller_only=True)
+    return order_response(await service.transition(order_id, target, reason="api_command", actor="api"), seller_view=is_owner)
 
 
 @router.post("/{order_id}/confirm", response_model=OrderResponse)
@@ -115,8 +120,9 @@ async def confirm_order(
     actor: Actor = Depends(current_actor),
     service: OrderService = Depends(get_order_service),
 ):
-    await _authorize_order(request, order_id, actor, seller_only=True)
-    return order_response(await service.transition(order_id, FulfillmentStatus.TO_PREPARE, reason="seller_confirmed", actor="seller"))
+    is_owner = await _authorize_order(request, order_id, actor, seller_only=True)
+    order = await service.transition(order_id, FulfillmentStatus.TO_PREPARE, reason="seller_confirmed", actor="seller")
+    return order_response(order, seller_view=is_owner)
 
 
 @router.post("/{order_id}/ready", response_model=OrderResponse)
@@ -126,6 +132,6 @@ async def mark_order_ready(
     actor: Actor = Depends(current_actor),
     service: OrderService = Depends(get_order_service),
 ):
-    await _authorize_order(request, order_id, actor, seller_only=True)
+    is_owner = await _authorize_order(request, order_id, actor, seller_only=True)
     await request.app.state.delivery_service.mark_ready_and_request(order_id)
-    return order_response(await service.get(order_id))
+    return order_response(await service.get(order_id), seller_view=is_owner)
