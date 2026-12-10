@@ -118,7 +118,6 @@ async def lifespan(app: FastAPI):
         DiddiPayPayoutGateway(app.state.integrations.diddipay),
         app.state.claim_repository,
         minimum_xof=app.state.settings.seller_min_withdrawal_xof,
-        fee_xof=app.state.settings.seller_withdrawal_fee_xof,
         quote_ttl_seconds=app.state.settings.seller_withdrawal_quote_ttl_seconds,
         reconciliation_interval_seconds=app.state.settings.withdrawal_reconciliation_interval_seconds or 60,
     )

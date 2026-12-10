@@ -93,7 +93,7 @@ Copie du parcours de Food :
 4. **Panne ou résultat inconnu** : le retrait passe `processing`, l'argent reste réservé, un worker réconcilie avec délais croissants (`GET /payouts?business_reference=`).
 5. **Callback** `payout.succeeded|failed|disputed` : solde ou rend la réserve. Un statut final contradictoire est refusé.
 
-**Frais :** DiddiPay n'a aucun champ de frais de retrait : ni dans la demande de payout ni dans sa réponse (il note seulement ses frais de processeur dans sa comptabilité, à l'encaissement). Les frais sont donc ceux de Shop (`SELLER_WITHDRAWAL_FEE_XOF`), annoncés dans le devis et retranchés du montant envoyé, comme Food. Le minimum est aussi celui de Shop.
+**Frais :** depuis le ticket 429 (décision humaine du 2026-12-10, D-101), les frais de retrait sont ceux de DiddiPay : Shop les demande à `GET /payouts/fee-quote`, les annonce dans le devis, envoie le montant **brut** et `expected_fee` au payout, et ne calcule ni ne règle aucun frais lui-même. Le minimum de retrait reste celui de Shop.
 
 À contrôler au code : l'adaptateur de Food n'envoie pas `beneficiary_destination`, alors que DiddiPay l'exige hors local/test. Shop l'envoie. Pas vérifié que les retraits Food passent en staging.
 
@@ -115,7 +115,7 @@ Quand Shop traitera les `actions` des faits (D-087) : une ligne `rewards_bonus`,
 
 ## 6. Réglages
 
-`DIDDI_SHOP_SELLER_COMMISSION_BPS` (1000), `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS` (0), `DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF`, `DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF` (frais fixés par Shop), `DIDDI_SHOP_WITHDRAWAL_RECONCILIATION_INTERVAL_SECONDS` (60, 0 coupe), `DIDDI_SHOP_WALLET_FUNDS_RELEASE_INTERVAL_SECONDS` (60, 0 coupe).
+`DIDDI_SHOP_SELLER_COMMISSION_BPS` (1000), `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS` (0), `DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF`, `DIDDI_SHOP_WITHDRAWAL_RECONCILIATION_INTERVAL_SECONDS` (60, 0 coupe), `DIDDI_SHOP_WALLET_FUNDS_RELEASE_INTERVAL_SECONDS` (60, 0 coupe).
 
 ## 7. Découpage proposé
 

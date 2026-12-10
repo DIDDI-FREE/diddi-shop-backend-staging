@@ -6,12 +6,14 @@ from typing import Protocol
 class PayoutGatewayError(Exception):
     """DiddiPay answered a payout call with an error status."""
 
-    def __init__(self, status_code: int) -> None:
-        super().__init__(f"DiddiPay answered {status_code}")
+    def __init__(self, status_code: int, code: str | None = None) -> None:
+        super().__init__(f"DiddiPay answered {status_code}" + (f" ({code})" if code else ""))
         self.status_code = status_code
+        self.code = code  # DiddiPay's error code, for example PAYOUT_FEE_CHANGED
 
 
 class PayoutGateway(Protocol):
+    async def fee_quote(self, amount: int, currency: str) -> dict: ...
     async def create_payout(self, payload: dict, idempotency_key: str) -> dict: ...
     async def get_payout(self, payout_id: str) -> dict: ...
     async def get_payout_by_business_reference(self, business_reference: str) -> dict: ...

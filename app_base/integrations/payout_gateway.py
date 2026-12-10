@@ -14,7 +14,22 @@ class DiddiPayPayoutGateway:
 
     @staticmethod
     def _raise(exc: httpx.HTTPStatusError) -> PayoutGatewayError:
-        return PayoutGatewayError(exc.response.status_code)
+        code = None
+        try:
+            body = exc.response.json()
+        except ValueError:
+            body = None
+        if isinstance(body, dict):
+            error = body.get("error")
+            candidate = error.get("code") if isinstance(error, dict) else (error or body.get("code"))
+            code = candidate if isinstance(candidate, str) else None
+        return PayoutGatewayError(exc.response.status_code, code)
+
+    async def fee_quote(self, amount: int, currency: str) -> dict:
+        try:
+            return await self.adapter.payout_fee_quote(amount, currency)
+        except httpx.HTTPStatusError as exc:
+            raise self._raise(exc) from exc
 
     async def create_payout(self, payload: dict, idempotency_key: str) -> dict:
         try:

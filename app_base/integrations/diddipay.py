@@ -22,6 +22,12 @@ class DiddiPayAdapter(ServiceAdapter):
         response.raise_for_status()
         return response.json()
 
+    async def payout_fee_quote(self, amount: int, currency: str) -> dict:
+        """Fee DiddiPay takes on a payout of `amount` (scope diddipay:payouts:read). Never computed by the caller."""
+        response = await self.request("GET", "/payouts/fee-quote", params={"amount": amount, "currency": currency})
+        response.raise_for_status()
+        return response.json()
+
     async def get_payout(self, payout_id: str) -> dict:
         response = await self.request("GET", f"/payouts/{payout_id}")
         response.raise_for_status()

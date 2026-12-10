@@ -1411,3 +1411,26 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : `docker-compose.yml`, `.gitignore`, `portainer.env.example`, `tests/test_deploy_env.py`, `INTEGRATIONS.md`, docs.
 - Vérifié : `docker compose config` avec le fichier importé résout les nouvelles variables ; le test échoue quand une
   variable manque dans le compose. Non vérifié : un import réel dans Portainer.
+
+### D-101 — Les frais de retrait sont ceux de DiddiPay (ticket 429)
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur, retraits
+- Décision : Shop ne calcule plus de frais de retrait. Le réglage `DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF` est supprimé. Le devis
+  appelle `GET /payouts/fee-quote` de DiddiPay et affiche `fee` et `net_amount`. Le payout envoie le montant **brut**
+  (`amount` = ce qui sort du portefeuille) et `expected_fee` (le frais montré). À la confirmation avec un devis, Shop redemande
+  le frais : s'il a changé, `409 WITHDRAWAL_FEE_CHANGED` et rien n'est réservé. Si DiddiPay refuse quand même
+  (`PAYOUT_FEE_CHANGED`, `PAYOUT_AMOUNT_BELOW_FEE`), le retrait échoue et le montant entier est rendu. Sans réponse fiable de
+  `fee-quote` (erreur, délai, réponse incohérente, DiddiPay non configuré) : `502 WITHDRAWAL_FEE_UNAVAILABLE`, rien n'est
+  promis ni réservé. Le minimum de retrait reste à Shop. Le numéro de téléphone suit la règle de DiddiPay (`^\+[1-9]\d{7,14}$`).
+- Pourquoi : décision humaine du 2026-12-10 (« comme tout le monde »). Garder un frais propre ferait payer le vendeur deux fois
+  dès que DiddiPay fixe un frais pour Shop.
+- Alternatives écartées : interrupteur pour garder l'ancien calcul (DiddiSend l'a fait pour déployer avant DiddiPay ; ici le
+  portefeuille n'est pas encore ouvert aux vendeurs, un chemin double serait une dette) ; valeur 0 en repli quand `fee-quote`
+  n'existe pas (promettrait un montant faux).
+- Source : Utilisateur (2026-12-10) ; ticket 429 de DiddiPay.
+- Impact : `wallet/application/withdrawals.py`, `ports.py`, `domain/errors.py`, `integrations/diddipay.py`, `payout_gateway.py`,
+  `core/settings.py`, `lifespan.py`, `docker-compose.yml`, tests, docs, `INTEGRATIONS.md`. Un retrait créé avant ce changement avec
+  un frais non nul ne passerait plus la validation du montant (frais par défaut 0 : aucun cas connu).
+- Vérifié : 508 tests, ruff propre. Non vérifié : `fee-quote` réel (la PR #41 de DiddiPay n'est pas déployée), forme exacte des
+  corps d'erreur de DiddiPay (lecture de `error.code` ou `code`).
+

@@ -27,7 +27,9 @@ from app_base.modules.wallet.domain.errors import (
     PayoutCallbackMismatch,
     WithdrawalBelowMinimum,
     WithdrawalBlockedByClaim,
+    WithdrawalFeeChanged,
     WithdrawalFeeExceedsAmount,
+    WithdrawalFeeUnavailable,
     WithdrawalNotFound,
     WithdrawalNotReady,
     WithdrawalQuoteExpired,
@@ -38,9 +40,10 @@ logger = logging.getLogger("diddi_shop.withdrawals")
 
 # DiddiPay pays out through PawaPay only: `wave` is not available for payouts (ticket 323 reply).
 NETWORKS = {"orange", "mtn", "moov"}
-PHONE = re.compile(r"^\+\d{8,15}$")
+PHONE = re.compile(r"^\+[1-9]\d{7,14}$")  # same rule as DiddiPay
 # A 4xx other than these can only be final: the payout will never exist.
 RETRYABLE_CLIENT_ERRORS = {401, 403, 408, 425, 429}
+FEE_REFUSALS = {"PAYOUT_FEE_CHANGED": "payout_fee_changed", "PAYOUT_AMOUNT_BELOW_FEE": "payout_amount_below_fee"}
 
 
 def mask_phone(phone: str) -> str:
@@ -49,7 +52,7 @@ def mask_phone(phone: str) -> str:
 
 class WithdrawalService:
     def __init__(
-        self, repository, wallet, gateway: PayoutGateway | None, claims, *, minimum_xof: int, fee_xof: int,
+        self, repository, wallet, gateway: PayoutGateway | None, claims, *, minimum_xof: int,
         quote_ttl_seconds: int = 900, reconciliation_interval_seconds: int = 60,
     ) -> None:
         self.repository = repository
@@ -57,7 +60,6 @@ class WithdrawalService:
         self.gateway = gateway
         self.claims = claims
         self.minimum = minimum_xof
-        self.fee = fee_xof
         self.quote_ttl = quote_ttl_seconds
         self.interval = reconciliation_interval_seconds
 
@@ -72,19 +74,32 @@ class WithdrawalService:
         return await self.repository.set_beneficiary(shop_id, shop.owner_id, {"type": "mobile_money", "network": network, "phone": phone})
 
     # ------------------------------------------------------------------ quotes
-    def _amounts(self, requested: int) -> tuple[int, int, int]:
+    async def _amounts(self, requested: int) -> tuple[int, int, int]:
+        """(gross, fee, net). The minimum is ours; the fee is DiddiPay's, asked every time, never kept or computed."""
         if requested < self.minimum:
             raise WithdrawalBelowMinimum(
                 f"the minimum withdrawal is {self.minimum} XOF", details={"minimum_amount_minor": self.minimum}
             )
-        payout = requested - self.fee
-        if payout <= 0:
-            raise WithdrawalFeeExceedsAmount("the fee is higher than the amount")
-        return requested, self.fee, payout
+        if self.gateway is None:
+            raise WithdrawalFeeUnavailable("DiddiPay is not configured, the withdrawal fee is unknown")
+        try:
+            answer = await self.gateway.fee_quote(requested, "XOF")
+            fee, net = answer["fee"], answer["net_amount"]
+        except PayoutGatewayError as exc:
+            raise WithdrawalFeeUnavailable(f"DiddiPay could not quote the fee ({exc.status_code})") from exc
+        except (KeyError, TypeError) as exc:
+            raise WithdrawalFeeUnavailable("DiddiPay answered the fee quote without fee and net_amount") from exc
+        except Exception as exc:  # timeout, network
+            raise WithdrawalFeeUnavailable("DiddiPay could not be reached to quote the fee") from exc
+        if not (isinstance(fee, int) and isinstance(net, int)) or fee < 0 or net != requested - fee:
+            raise WithdrawalFeeUnavailable("DiddiPay answered an inconsistent fee quote")
+        if net <= 0:
+            raise WithdrawalFeeExceedsAmount("the fee is higher than the amount", details={"fee_minor": fee})
+        return requested, fee, net
 
     async def create_quote(self, shop_id: str, actor_id: str, requested: int) -> WithdrawalQuote:
         await self.wallet.ensure_owner(shop_id, actor_id)
-        requested, fee, payout = self._amounts(requested)
+        requested, fee, payout = await self._amounts(requested)
         quote = WithdrawalQuote(shop_id, requested, fee, payout, datetime.now(UTC) + timedelta(seconds=self.quote_ttl))
         await self.repository.add_quote(quote)
         return quote
@@ -103,13 +118,19 @@ class WithdrawalService:
     ) -> Withdrawal:
         shop = await self.wallet.ensure_owner(shop_id, actor_id)
         if quote_id is None:
-            requested, fee, payout = self._amounts(requested)
+            requested, fee, payout = await self._amounts(requested)
         else:
             quote = await self.repository.get_quote(quote_id)
             if quote is None or quote.shop_id != shop_id or quote.expires_at <= datetime.now(UTC):
                 raise WithdrawalQuoteExpired("the quote is unknown or expired")
             if quote.requested_amount_minor != requested:
                 raise WithdrawalQuoteMismatch("the amount does not match the confirmed quote")
+            current_fee = (await self._amounts(requested))[1]
+            if current_fee != quote.provider_fee_minor:  # DiddiPay changed its fee since the seller saw it
+                raise WithdrawalFeeChanged(
+                    "the fee changed, ask for a new quote",
+                    details={"expected_fee_minor": quote.provider_fee_minor, "fee_minor": current_fee},
+                )
             requested, fee, payout = quote.requested_amount_minor, quote.provider_fee_minor, quote.payout_amount_minor
         existing = await self.repository.get_withdrawal_by_key(idempotency_key)
         if existing is not None:
@@ -146,7 +167,8 @@ class WithdrawalService:
             "business_reference": w.business_reference,
             "beneficiary_reference": w.shop_id,
             "beneficiary_destination": w.beneficiary,
-            "amount": w.payout_amount_minor,
+            "amount": w.requested_amount_minor,  # gross: what leaves the wallet; DiddiPay takes its fee from it
+            "expected_fee": w.provider_fee_minor,  # the fee the seller was shown
             "currency": w.currency,
             "metadata": {
                 "owner_module": "diddishop",
@@ -169,6 +191,8 @@ class WithdrawalService:
             remote = await self.gateway.create_payout(self._payload(w), w.idempotency_key)
         except PayoutGatewayError as exc:
             status = exc.status_code
+            if exc.code in FEE_REFUSALS:  # the fee moved after the quote: nothing was paid, the reserve goes back
+                return await self._fail(w, FEE_REFUSALS[exc.code])
             if status < 500 and status not in RETRYABLE_CLIENT_ERRORS:
                 return await self._fail(w, f"diddipay_refused_{status}")
             return await self._park(w, f"diddipay_http_{status}")
@@ -211,7 +235,7 @@ class WithdrawalService:
         checks = {
             "business_reference": (remote.get("business_reference"), w.business_reference),
             "beneficiary_reference": (remote.get("beneficiary_reference"), w.shop_id),
-            "amount": (remote.get("amount"), w.payout_amount_minor),
+            "amount": (remote.get("amount"), w.requested_amount_minor),
             "currency": (remote.get("currency"), w.currency),
         }
         for field, (actual, expected) in checks.items():

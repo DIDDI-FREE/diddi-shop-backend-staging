@@ -153,10 +153,11 @@ Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/sell
 - `PUT /beneficiary` : `{network: orange|mtn|moov, phone: "+2250700000000"}`. Réponse : le portefeuille,
   avec `beneficiary` (réseau et numéro masqué). Erreur : `INVALID_BENEFICIARY`.
 - `POST /withdrawal-quotes` : `{amount_minor}`. Réponse : `quote_id`, `requested_minor`, `fee_minor`,
-  `payout_minor`, `expires_at`. Erreurs : `WITHDRAWAL_BELOW_MINIMUM` (avec `minimum_amount_minor`),
-  `WITHDRAWAL_FEE_EXCEEDS_AMOUNT`.
+  `payout_minor`, `expires_at`. `fee_minor` est le frais de DiddiPay au moment du devis. Erreurs :
+  `WITHDRAWAL_BELOW_MINIMUM` (avec `minimum_amount_minor`), `WITHDRAWAL_FEE_EXCEEDS_AMOUNT`,
+  `WITHDRAWAL_FEE_UNAVAILABLE` (502, DiddiPay n'a pas pu donner le frais : rien n'est promis).
 - `POST /withdrawals` : en-tête `Idempotency-Key` obligatoire (8 à 128 caractères), corps `{amount_minor,
-  quote_id?}`. L'argent est réservé avant tout appel à DiddiPay. Réponse : `id`, `status`
+  quote_id?}`. Si le frais de DiddiPay a changé depuis le devis : 409 `WITHDRAWAL_FEE_CHANGED` avec `details {expected_fee_minor, fee_minor}`, rien n'est réservé, il faut redemander un devis. L'argent est réservé avant tout appel à DiddiPay. Réponse : `id`, `status`
   (`pending`, `processing`, `succeeded`, `failed`, `disputed`), `requested_minor`, `fee_minor`,
   `payout_minor`, `failure_reason`. Rejouer la même clé renvoie le même retrait. Erreurs :
   `INSUFFICIENT_WALLET_BALANCE` (avec `available_minor`, donc aussi si le solde est négatif),

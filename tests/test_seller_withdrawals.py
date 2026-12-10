@@ -27,6 +27,8 @@ from app_base.modules.wallet.domain.errors import (
     PayoutCallbackInvalid,
     PayoutCallbackMismatch,
     WithdrawalBelowMinimum,
+    WithdrawalFeeChanged,
+    WithdrawalFeeUnavailable,
     WithdrawalBlockedByClaim,
     WithdrawalFeeExceedsAmount,
     WithdrawalNotReady,
@@ -54,6 +56,15 @@ class Gateway:
         self.get = None
         self.lookup = None
         self.on_create = None
+        self.fee = 100
+        self.fee_answer = None  # an Exception or a dict replaces the normal answer
+
+    async def fee_quote(self, amount, currency):
+        if isinstance(self.fee_answer, Exception):
+            raise self.fee_answer
+        if self.fee_answer is not None:
+            return self.fee_answer
+        return {"amount": amount, "fee": self.fee, "net_amount": amount - self.fee, "currency": currency}
 
     def remote(self, payload, status="pending", payout_id="po-1"):
         return {"id": payout_id, "status": status, "business_reference": payload["business_reference"],
@@ -88,7 +99,8 @@ async def _world(balance=20_000, beneficiary=True, fee=100, minimum=5_000):
     wallet = SellerWalletService(repository, shops)
     claims = InMemoryClaimRepository()
     gateway = Gateway()
-    service = WithdrawalService(repository, wallet, gateway, claims, minimum_xof=minimum, fee_xof=fee,
+    gateway.fee = fee
+    service = WithdrawalService(repository, wallet, gateway, claims, minimum_xof=minimum,
                                 reconciliation_interval_seconds=60)
     if balance:
         await repository.apply_entry(shop.id, "seller-1", WalletEntryType.ORDER_AVAILABLE, balance,
@@ -105,7 +117,7 @@ async def _balances(repository, shop):
 
 def _callback(withdrawal, status, **override):
     data = {"payout_id": "po-1", "business_reference": withdrawal.business_reference, "beneficiary_reference": withdrawal.shop_id,
-            "amount": withdrawal.payout_amount_minor, "currency": "XOF", "status": status,
+            "amount": withdrawal.requested_amount_minor, "currency": "XOF", "status": status,
             "metadata": {"owner_module": "diddishop", "withdrawal_id": withdrawal.id, "shop_id": withdrawal.shop_id}}
     data.update(override)
     return data
@@ -140,7 +152,7 @@ async def test_quote_applies_shops_minimum_and_fee():
 
 
 @pytest.mark.asyncio
-async def test_the_money_is_reserved_before_diddipay_is_called_and_the_payout_carries_the_net_amount():
+async def test_the_money_is_reserved_before_diddipay_is_called_and_the_payout_carries_the_gross_amount_and_the_fee():
     shop, repository, service, gateway, _claims = await _world()
     seen = {}
 
@@ -152,7 +164,8 @@ async def test_the_money_is_reserved_before_diddipay_is_called_and_the_payout_ca
     assert seen["balances"] == (0, 10_000, 10_000)  # reserved before the call
     payload, key = gateway.created[0]
     assert key == "key-0001"
-    assert payload["amount"] == 9_900 and payload["beneficiary_reference"] == shop.id
+    assert payload["amount"] == 10_000 and payload["expected_fee"] == 100 and payload["beneficiary_reference"] == shop.id
+    assert (withdrawal.requested_amount_minor, withdrawal.provider_fee_minor, withdrawal.payout_amount_minor) == (10_000, 100, 9_900)
     assert payload["beneficiary_destination"] == {"type": "mobile_money", "network": "orange", "phone": PHONE}
     assert payload["business_reference"] == f"diddishop:shop:{shop.id}:withdrawal:{withdrawal.id}"
     assert payload["metadata"]["owner_module"] == "diddishop" and payload["metadata"]["requested_amount"] == 10_000
@@ -407,3 +420,86 @@ async def test_a_failed_payout_without_any_reason_gets_a_generic_one():
     withdrawal = await service.request_withdrawal(shop.id, "seller-1", 10_000, "key-0001")
     await service.handle_payout_event("payout.failed", _callback(withdrawal, "failed"))
     assert (await service.get_withdrawal(shop.id, "seller-1", withdrawal.id)).failure_reason == "payout_failed"
+
+
+# ---------------------------------------------------------------- the fee is DiddiPay's (ticket 429)
+@pytest.mark.asyncio
+async def test_the_fee_is_whatever_diddipay_quotes_and_follows_its_changes():
+    shop, _repository, service, gateway, _claims = await _world()
+    gateway.fee = 0  # DiddiPay has no fee rule yet
+    assert (await service.create_quote(shop.id, "seller-1", 10_000)).payout_amount_minor == 10_000
+    gateway.fee = 250
+    quote = await service.create_quote(shop.id, "seller-1", 10_000)
+    assert (quote.provider_fee_minor, quote.payout_amount_minor) == (250, 9_750)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [
+    PayoutGatewayError(404), PayoutGatewayError(500), httpx.ReadTimeout("slow"), {"fee": 100},
+    {"fee": 100, "net_amount": 9_000}, {"fee": "100", "net_amount": "9900"}, {"fee": -5, "net_amount": 10_005},
+])
+async def test_without_a_trustworthy_fee_quote_nothing_is_promised_or_reserved(answer):
+    shop, repository, service, gateway, _claims = await _world()
+    gateway.fee_answer = answer
+    with pytest.raises(WithdrawalFeeUnavailable):
+        await service.create_quote(shop.id, "seller-1", 10_000)
+    with pytest.raises(WithdrawalFeeUnavailable):
+        await service.request_withdrawal(shop.id, "seller-1", 10_000, "key-0001")
+    assert await _balances(repository, shop) == (0, 20_000, 0) and not gateway.created
+
+
+@pytest.mark.asyncio
+async def test_without_a_payout_gateway_there_is_no_fee_to_show():
+    shop, _repository, service, _gateway, _claims = await _world()
+    service.gateway = None
+    with pytest.raises(WithdrawalFeeUnavailable):
+        await service.create_quote(shop.id, "seller-1", 10_000)
+
+
+@pytest.mark.asyncio
+async def test_a_fee_that_moved_since_the_quote_is_refused_before_anything_is_reserved():
+    shop, repository, service, gateway, _claims = await _world()
+    quote = await service.create_quote(shop.id, "seller-1", 10_000)
+    gateway.fee = 300
+    with pytest.raises(WithdrawalFeeChanged) as changed:
+        await service.request_withdrawal(shop.id, "seller-1", 10_000, "key-0001", quote.id)
+    assert changed.value.details == {"expected_fee_minor": 100, "fee_minor": 300}
+    assert await _balances(repository, shop) == (0, 20_000, 0) and not gateway.created
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code,reason", [
+    ("PAYOUT_FEE_CHANGED", "payout_fee_changed"), ("PAYOUT_AMOUNT_BELOW_FEE", "payout_amount_below_fee"),
+])
+async def test_a_fee_refusal_from_the_payout_call_gives_the_full_amount_back(code, reason):
+    shop, repository, service, gateway, _claims = await _world()
+    gateway.create = PayoutGatewayError(409, code)
+    withdrawal = await service.request_withdrawal(shop.id, "seller-1", 10_000, "key-0001")
+    assert withdrawal.status == WithdrawalStatus.FAILED and withdrawal.failure_reason == reason
+    assert await _balances(repository, shop) == (0, 20_000, 0)
+
+
+@pytest.mark.asyncio
+async def test_the_phone_rule_is_the_same_as_diddipays():
+    shop, _repository, service, _gateway, _claims = await _world(beneficiary=False)
+    with pytest.raises(InvalidBeneficiary):
+        await service.configure_beneficiary(shop.id, "seller-1", "orange", "+0700000000")
+
+
+@pytest.mark.asyncio
+async def test_the_gateway_reads_diddipays_error_code_and_asks_the_right_endpoint():
+    from app_base.integrations.payout_gateway import DiddiPayPayoutGateway
+
+    asked = []
+
+    class Adapter:
+        async def payout_fee_quote(self, amount, currency):
+            asked.append((amount, currency))
+            raise httpx.HTTPStatusError(
+                "x", request=httpx.Request("GET", "http://t"),
+                response=httpx.Response(409, json={"error": {"code": "PAYOUT_FEE_CHANGED", "details": {}}}),
+            )
+
+    with pytest.raises(PayoutGatewayError) as refused:
+        await DiddiPayPayoutGateway(Adapter()).fee_quote(10_000, "XOF")
+    assert asked == [(10_000, "XOF")] and (refused.value.status_code, refused.value.code) == (409, "PAYOUT_FEE_CHANGED")
