@@ -6,6 +6,17 @@ from app_base.shared_kernel.money import normalize_money_tree
 class DiddiRewardsAdapter(ServiceAdapter):
     _shop_prefix = "/internal/v1/rewards/integrations/diddishop"
 
+    async def report_fact(self, fact: dict, fact_id: str) -> dict:
+        """Report one fact (protocol 068). The same `fact_id` sent twice counts once."""
+        response = await self.request(
+            "POST",
+            f"{self._shop_prefix}/facts",
+            headers={"Idempotency-Key": fact_id},
+            json=fact,
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def quote(self, payload: dict) -> RewardQuote:
         response = await self.request("POST", f"{self._shop_prefix}/benefits/quote", json=normalize_money_tree(payload))
         response.raise_for_status()

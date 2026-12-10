@@ -43,6 +43,12 @@ from app_base.modules.finance import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
 from app_base.modules.rewards.application import RewardsService
+from app_base.modules.rewards.facts import (
+    InMemoryRewardFactStore,
+    RewardFactReporter,
+    RewardFactSender,
+)
+from app_base.modules.rewards.facts_store import SqlRewardFactStore
 from app_base.modules.shops.application import ShopService
 from app_base.modules.shops.infra import InMemoryShopRepository
 from app_base.modules.support.application import SupportContextService
@@ -115,7 +121,16 @@ async def lifespan(app: FastAPI):
         payment_return_url=app.state.settings.diddipay_return_url,
         payment_return_target=app.state.settings.diddipay_return_target,
     )
-    app.state.order_service = OrderService(app.state.order_repository, app.state.outbox, app.state.rewards_service)
+    fact_store = (
+        InMemoryRewardFactStore()
+        if app.state.settings.environment == "development"
+        else SqlRewardFactStore(app.state.db_session_factory)
+    )
+    app.state.reward_fact_store = fact_store
+    app.state.reward_facts = RewardFactReporter(fact_store, app.state.shop_repository)
+    app.state.order_service = OrderService(
+        app.state.order_repository, app.state.outbox, app.state.rewards_service, app.state.reward_facts
+    )
     app.state.delivery_service = DeliveryService(
         app.state.delivery_repository,
         app.state.integrations.diddisend,
@@ -158,6 +173,13 @@ async def lifespan(app: FastAPI):
             if settings.refund_reconciliation_interval_seconds > 0:
                 background.append(asyncio.create_task(run_refund_reconciliation(
                     app.state.finance_service, settings.refund_reconciliation_interval_seconds)))
+            if settings.rewards_facts_interval_seconds > 0 and settings.diddirewards_base_url:
+                sender = RewardFactSender(
+                    fact_store, app.state.integrations.diddirewards,
+                    retention_days=settings.rewards_facts_retention_days,
+                )
+                background.append(asyncio.create_task(run_periodically(
+                    "send-rewards-facts", sender.run_once, settings.rewards_facts_interval_seconds)))
             if settings.expiry_sweep_interval_seconds > 0:
                 background.append(asyncio.create_task(run_periodically(
                     "expire-seller-confirmations", app.state.finance_service.expire_overdue_seller_confirmations,
