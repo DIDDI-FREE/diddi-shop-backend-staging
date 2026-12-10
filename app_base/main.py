@@ -24,6 +24,7 @@ from app_base.modules.comms.presentation.router import router as comms_router
 from app_base.modules.delivery.presentation.router import router as delivery_router
 from app_base.modules.observability.presentation.router import router as observability_router
 from app_base.modules.orders.presentation.router import router as orders_router
+from app_base.modules.orders.presentation.router import seller_router as seller_orders_router
 from app_base.modules.rewards.presentation.router import router as rewards_router
 from app_base.modules.shops.presentation.router import router as shops_router
 from app_base.modules.support.presentation.router import router as support_router
@@ -115,6 +116,7 @@ async def handle_http_error(_request: Request, exc: HTTPException):
     )
 
 app.include_router(orders_router)
+app.include_router(seller_orders_router)
 app.include_router(shops_router)
 app.include_router(catalog_router)
 app.include_router(cart_router)

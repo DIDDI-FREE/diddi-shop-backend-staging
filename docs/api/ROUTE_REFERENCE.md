@@ -473,6 +473,14 @@ Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/sell
 - Auth : `JWT vendeur`.
 - Réponse : `{ "items": [OrderResponse] }` limité aux commandes `TO_CONFIRM`.
 
+### `GET /v1/seller/shops/{shop_id}/orders`
+
+- Auth : `JWT vendeur` propriétaire de `shop_id` (autre utilisateur, acheteur, support : 403 ; boutique inconnue : 404).
+- Query : `status` (optionnel, **répétable** : `?status=DELIVERED&status=CANCELLED`, un statut inconnu donne 422),
+  `limit` (1 à 100, 20 par défaut), `cursor` (le `next_cursor` de la page précédente, même format que `GET /v1/orders`).
+- Réponse : `{ "items": [OrderResponse], "next_cursor": string | null }`, les plus récentes d'abord, chaque commande avec
+  `seller_earnings`. Sans `status` : tous les statuts.
+
 ### `POST /v1/orders/{order_id}/confirm`
 
 - Auth : `JWT vendeur` propriétaire de la boutique.

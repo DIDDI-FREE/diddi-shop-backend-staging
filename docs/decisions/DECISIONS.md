@@ -1434,3 +1434,20 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Vérifié : 508 tests, ruff propre. Non vérifié : `fee-quote` réel (la PR #41 de DiddiPay n'est pas déployée), forme exacte des
   corps d'erreur de DiddiPay (lecture de `error.code` ou `code`).
 
+### D-102 — Le vendeur liste les commandes de sa boutique par statut
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur, écran du vendeur
+- Décision : `GET /v1/seller/shops/{shop_id}/orders` (propriétaire seulement, 403 sinon), filtre `status` répétable, `limit`,
+  `cursor` identique à la liste de l'acheteur, tri du plus récent au plus ancien, chaque commande avec `seller_earnings`.
+- Pourquoi : la seule liste côté vendeur était `seller/to-confirm` (commandes à confirmer) : impossible de parcourir les
+  commandes livrées ou annulées, donc de relier une ligne du portefeuille à une commande (ticket 424).
+- Alternatives écartées : `?shop_id=` sur `/v1/orders` (mélange la vue acheteur et la vue vendeur, `seller_earnings` serait
+  conditionnel à un paramètre) ; réutiliser `seller/to-confirm` avec un filtre (route au nom devenu faux, et sans choix de
+  boutique).
+- Source : Agent, sur demande de l'utilisateur ("2 et ensuite 1").
+- Impact : `orders/presentation/router.py`, `main.py`, `docs/api/ROUTE_REFERENCE.md`, `INTEGRATIONS.md`, `tests/test_seller_orders_list.py`.
+- Limite connue : le tri et la pagination se font en mémoire après lecture de toutes les commandes de la boutique (comme la
+  liste de l'acheteur) ; `created_at` n'est pas une colonne, une pagination SQL demanderait une migration. À revoir si une
+  boutique dépasse quelques milliers de commandes.
+- Vérifié : 512 tests, ruff propre. Non vérifié : performance sur de gros volumes, PostgreSQL réel (tests en mémoire).
+
