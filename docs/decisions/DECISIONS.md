@@ -1361,3 +1361,20 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : module wallet (`rewards_bonus.py`, type `rewards_bonus`), envoi des faits (hook des actions), adaptateur
   Rewards (`pending_actions`, `confirm_action`), lifespan, settings.
 - Non vérifié : contre DiddiRewards staging (ticket 320 sans réponse). Le contrat vient de leur code, pas d'un appel réel.
+
+### D-098 — FastAPI épinglé sous 0.166 et installation verrouillée (ticket coord 356)
+- Date : 2026-12-10
+- Phase / sous-lot : ticket 356 (décision du PM du 2026-12-09)
+- Décision : `pyproject.toml` demande `fastapi>=0.115,<0.166`. Le dépôt n'avait ni `uv.lock` ni installation
+  verrouillée (l'image faisait `pip install .` et prenait la dernière version : FastAPI 0.166.0 en local) :
+  `uv.lock` est créé et commité (FastAPI 0.165.2, Starlette 1.10.0) et les deux images (`Dockerfile`,
+  `Dockerfile.test`) installent avec `uv sync --frozen`. `.venv` est ajouté au `.dockerignore`, `uv.lock` à la liste
+  autorisée de `Dockerfile.test.dockerignore`. Lever l'épinglage est une décision du PM, jamais d'un dépôt seul.
+- Pourquoi : décision du PM (FastAPI 0.166 perdrait le préfixe du routeur dans `scope["route"].path`). Constaté : une
+  sonde qui reproduit le middleware de Shop (lecture de la route après la réponse) garde le préfixe avec 0.166.0 comme
+  avec 0.165.2 ; Shop ne semble pas touché, l'épinglage est appliqué par règle.
+- Alternatives écartées : garder `pip install .` sans verrou ; verrouiller en forçant une montée ou une descente de version.
+- Source : PM / utilisateur (décision du 2026-12-09).
+- Impact : `pyproject.toml`, `uv.lock`, `Dockerfile`, `Dockerfile.test`, fichiers dockerignore. Aucune ligne de code.
+- Vérifié : suite complète dans l'image de test (471 passés, 2 ignorés), image de l'application démarrée (`/health` 200,
+  7 routes du portefeuille). Non vérifié : un déploiement réel sur Portainer (à faire par l'utilisateur).
