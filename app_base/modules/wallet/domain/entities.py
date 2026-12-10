@@ -14,7 +14,9 @@ from uuid import uuid4
 class WalletEntryType(StrEnum):
     ORDER_PENDING = "order_pending"      # earned, withdrawable after the hold delay
     ORDER_AVAILABLE = "order_available"  # earned, withdrawable at once (delay 0)
+    ORDER_RELEASED = "order_released"    # the hold delay ended: earnings move from pending to available
     ORDER_REVERSED = "order_reversed"    # a refund took back (part of) what the order had earned
+    REWARDS_BONUS = "rewards_bonus"      # a DIDDI bonus paid by Rewards, withdrawable at once
     WITHDRAWAL_RESERVED = "withdrawal_reserved"    # a withdrawal was asked: money set aside
     WITHDRAWAL_SUCCEEDED = "withdrawal_succeeded"  # DiddiPay paid it: the reserve is spent
     WITHDRAWAL_RELEASED = "withdrawal_released"    # DiddiPay failed it: the reserve comes back
@@ -98,6 +100,15 @@ class WithdrawalQuote:
 
 
 @dataclass(frozen=True)
+class PendingEarning:
+    """Money still held in `pending` for one order."""
+
+    shop_id: str
+    order_id: str
+    pending_minor: int
+
+
+@dataclass(frozen=True)
 class WalletEntry:
     wallet_id: str
     shop_id: str
@@ -143,6 +154,8 @@ class WalletRepository(Protocol):
         self, shop_id: str, *, limit: int = 50, offset: int = 0, order_id: str | None = None
     ) -> list[WalletEntry]: ...
 
+    async def get_entry_by_key(self, idempotency_key: str) -> WalletEntry | None: ...
+
     async def set_beneficiary(self, shop_id: str, owner_id: str, beneficiary: dict[str, Any]) -> SellerWallet:
         """Create the wallet if needed and set where the money goes."""
         ...
@@ -185,6 +198,10 @@ class WalletRepository(Protocol):
         self, *, negative_only: bool = False, limit: int = 50, offset: int = 0
     ) -> list[SellerWallet]:
         """Most indebted first."""
+        ...
+
+    async def list_pending_orders(self, *, limit: int = 100) -> list[PendingEarning]:
+        """Orders whose ledger lines still leave money in `pending` (sum of their `pending_delta` > 0)."""
         ...
 
     async def total_debt(self) -> int:

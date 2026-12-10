@@ -110,9 +110,12 @@ class RewardFactReporter:
 class RewardFactSender:
     """Sends queued facts. Rewards down, slow or missing a scope: retry later, never drop."""
 
-    def __init__(self, store: RewardFactStore, adapter, *, retention_days: int = 14, batch: int = 50) -> None:
+    def __init__(
+        self, store: RewardFactStore, adapter, *, retention_days: int = 14, batch: int = 50, actions_handler=None
+    ) -> None:
         self.store = store
         self.adapter = adapter
+        self.actions_handler = actions_handler  # async callable: credits and confirms what Rewards asks
         self.retention = timedelta(days=retention_days)
         self.batch = batch
 
@@ -135,12 +138,21 @@ class RewardFactSender:
                 continue
             await self.store.mark_delivered(record.fact_id)
             sent += 1
-            for action in (answer or {}).get("actions") or []:
-                # Shop has no professional wallet yet: the action stays pending at Rewards,
-                # which returns it again. Never confirm what was not credited.
-                logger.warning("rewards.action.not_handled", extra={"fact_id": record.fact_id, "action": action})
+            actions = (answer or {}).get("actions") or []
+            if actions:
+                await self._hand_over(record.fact_id, actions)
         await self.store.purge_delivered(datetime.now(UTC) - self.retention)
         return sent
+
+    async def _hand_over(self, fact_id: str, actions: list[dict]) -> None:
+        """The fact is delivered either way: a failed credit comes back in Rewards' next answer."""
+        if self.actions_handler is None:
+            logger.warning("rewards.action.not_handled", extra={"fact_id": fact_id, "count": len(actions)})
+            return
+        try:
+            await self.actions_handler(actions)
+        except Exception:
+            logger.exception("rewards.action.handler_failed", extra={"fact_id": fact_id})
 
     async def _retry(self, record: RewardFactRecord, error: str, attempts: int) -> None:
         delay = min(300, 5 * 2 ** min(attempts - 1, 6))

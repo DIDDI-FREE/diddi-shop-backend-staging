@@ -17,6 +17,7 @@ from app_base.core.wallet_models import (
 from app_base.modules.wallet.domain.entities import (
     FINAL_WITHDRAWAL_STATUSES,
     InsufficientBalance,
+    PendingEarning,
     SellerWallet,
     WalletEntry,
     WalletEntryType,
@@ -62,6 +63,9 @@ class InMemoryWalletRepository:
             )
             self.entries.append(entry)
             return entry
+
+    async def get_entry_by_key(self, idempotency_key: str) -> WalletEntry | None:
+        return next((e for e in self.entries if e.idempotency_key == idempotency_key), None)
 
     async def list_entries(self, shop_id, *, limit=50, offset=0, order_id=None) -> list[WalletEntry]:
         rows = [e for e in reversed(self.entries) if e.shop_id == shop_id and (order_id is None or e.order_id == order_id)]
@@ -159,6 +163,14 @@ class InMemoryWalletRepository:
         rows = sorted((w for w in self.wallets.values() if not negative_only or w.available_balance < 0),
                       key=lambda w: w.available_balance)
         return [replace(w) for w in rows[offset: offset + limit]]
+
+    async def list_pending_orders(self, *, limit=100) -> list[PendingEarning]:
+        held: dict[tuple[str, str], int] = {}
+        for entry in self.entries:
+            if entry.order_id is not None:
+                key = (entry.shop_id, entry.order_id)
+                held[key] = held.get(key, 0) + entry.pending_delta
+        return [PendingEarning(shop, order, amount) for (shop, order), amount in held.items() if amount > 0][:limit]
 
     async def total_debt(self) -> int:
         return -sum(w.available_balance for w in self.wallets.values() if w.available_balance < 0)
@@ -416,6 +428,19 @@ class SqlWalletRepository:
         async with self.factory() as session:
             return [_wallet(row) for row in (await session.execute(query)).scalars()]
 
+    async def list_pending_orders(self, *, limit=100) -> list[PendingEarning]:
+        pending = func.sum(SellerWalletEntryModel.pending_delta)
+        query = (
+            select(SellerWalletEntryModel.shop_id, SellerWalletEntryModel.order_id, pending)
+            .where(SellerWalletEntryModel.order_id.is_not(None))
+            .group_by(SellerWalletEntryModel.shop_id, SellerWalletEntryModel.order_id)
+            .having(pending > 0)
+            .order_by(func.min(SellerWalletEntryModel.seq))
+            .limit(limit)
+        )
+        async with self.factory() as session:
+            return [PendingEarning(shop, order, int(amount)) for shop, order, amount in (await session.execute(query)).all()]
+
     async def total_debt(self) -> int:
         async with self.factory() as session:
             total = (await session.execute(
@@ -423,6 +448,13 @@ class SqlWalletRepository:
                 .where(SellerWalletModel.available_balance < 0)
             )).scalar_one()
             return int(total)
+
+    async def get_entry_by_key(self, idempotency_key: str) -> WalletEntry | None:
+        async with self.factory() as session:
+            row = (await session.execute(
+                select(SellerWalletEntryModel).where(SellerWalletEntryModel.idempotency_key == idempotency_key)
+            )).scalars().first()
+            return _entry(row) if row else None
 
     async def list_entries(self, shop_id, *, limit=50, offset=0, order_id=None) -> list[WalletEntry]:
         query = select(SellerWalletEntryModel).where(SellerWalletEntryModel.shop_id == shop_id)

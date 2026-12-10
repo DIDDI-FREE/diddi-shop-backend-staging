@@ -21,6 +21,8 @@ Git. Les exemples ci-dessous décrivent des noms de variables, pas des secrets.
 | Travail de fond | `DIDDI_SHOP_UNPAID_ORDER_EXPIRY_MINUTES` (30, 0 = jamais), `DIDDI_SHOP_EXPIRY_SWEEP_INTERVAL_SECONDS` (60, 0 coupe les expirations), `DIDDI_SHOP_REFUND_RECONCILIATION_INTERVAL_SECONDS` (60, 0 coupe), `DIDDI_SHOP_REWARDS_FACTS_INTERVAL_SECONDS` (5, 0 coupe), `DIDDI_SHOP_REWARDS_FACTS_RETENTION_DAYS` (14) | boucles lancées au démarrage, hors `development` |
 | Commission | `DIDDI_SHOP_SELLER_COMMISSION_BPS` (1000 = 10 %, 0 à 10000) | prélevée sur les articles seuls, figée sur chaque commande à sa création |
 | Retenue des gains | `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS` (0 = retirable dès la livraison, V1 ; N = `pending` N heures, V2) | délai avant que le gain d'une commande livrée soit retirable |
+| Bonus Rewards | `DIDDI_SHOP_REWARDS_ACTIONS_INTERVAL_SECONDS` (60, 0 coupe) | boucle qui demande à Rewards les bonus restant à créditer (reprise après un échec) |
+| Libération des gains | `DIDDI_SHOP_WALLET_FUNDS_RELEASE_INTERVAL_SECONDS` (60, 0 coupe) | boucle qui passe les gains retenus de `pending` à `available` une fois le délai écoulé |
 | Retraits vendeur | `DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF` (5000), `DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF` (0), `DIDDI_SHOP_SELLER_WITHDRAWAL_QUOTE_TTL_SECONDS` (900), `DIDDI_SHOP_WITHDRAWAL_RECONCILIATION_INTERVAL_SECONDS` (60, 0 coupe la relecture) | frais et minimum propres à Shop ; relecture des payouts DiddiPay |
 | DiddiObserve | `OTEL_*`, `DEPLOYMENT_ID`, `DIDDI_COMPONENT` | OTLP et ressource telemetry |
 

@@ -164,6 +164,8 @@ class Settings(BaseSettings):
     expiry_sweep_interval_seconds: int = 60
     # Period of the loop that sends facts to DiddiRewards, in seconds. 0 turns it off.
     rewards_facts_interval_seconds: int = 5
+    # Period of the loop that asks Rewards for the bonuses still to credit (retries). 0 turns it off.
+    rewards_actions_interval_seconds: int = 60
     # Delivered facts are kept this many days, then purged. They are only a delivery queue.
     rewards_facts_retention_days: int = 14
     # Hours a delivered order's earnings wait in `pending` before the seller can withdraw them.
@@ -175,6 +177,8 @@ class Settings(BaseSettings):
     seller_withdrawal_quote_ttl_seconds: int = Field(default=900, ge=60, le=86_400)
     # Period of the loop that reads unfinished payouts back from DiddiPay. 0 turns it off.
     withdrawal_reconciliation_interval_seconds: int = 60
+    # Period of the loop that moves held earnings to `available` once their delay ended. 0 turns it off.
+    wallet_funds_release_interval_seconds: int = 60
     seller_release_delay_hours: int = 72
     seller_release_enabled: bool = False
     # Commission on the items of an order, in basis points (1000 = 10 %). Frozen on each order.
