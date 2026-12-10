@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -44,6 +46,7 @@ from app_base.modules.shops.application import ShopService
 from app_base.modules.shops.infra import InMemoryShopRepository
 from app_base.modules.support.application import SupportContextService
 from app_base.workers.in_memory_inbox import InMemoryProcessedEvents
+from app_base.workers.refund_reconciliation import run_refund_reconciliation
 
 
 @asynccontextmanager
@@ -146,9 +149,19 @@ async def lifespan(app: FastAPI):
         app.state.audit_service,
         app.state.delivery_repository,
     )
+    reconciliation = None
     try:
+        interval = app.state.settings.refund_reconciliation_interval_seconds
+        if interval > 0 and app.state.settings.environment != "development":
+            reconciliation = asyncio.create_task(
+                run_refund_reconciliation(app.state.finance_service, interval)
+            )
         yield
     finally:
+        if reconciliation is not None:
+            reconciliation.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await reconciliation
         app.state.telemetry.shutdown()
         await app.state.redis.aclose()
         await app.state.db_engine.dispose()

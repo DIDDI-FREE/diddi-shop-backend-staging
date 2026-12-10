@@ -32,6 +32,24 @@ Un retour opérationnel est signalé par DiddiSend (`delivery.returned`) puis
 projeté localement en `RETURNED`. La restitution du stock et le remboursement
 doivent être idempotents et audités séparément.
 
+## Fin d'un remboursement (`REFUND_PENDING` vers `REFUNDED`)
+
+DiddiPay n'envoie pas à DiddiShop de callback de résultat de remboursement (ticket
+278 à DiddiPay). DiddiShop termine donc le remboursement lui-même :
+
+1. si la réponse de `POST /payment-intents/{id}/refunds` a le statut `succeeded`,
+   la commande passe tout de suite à `REFUNDED` (ou `PARTIALLY_REFUNDED`) ;
+2. sinon une boucle de fond relit chaque minute l'intent DiddiPay
+   (`GET /payment-intents/{id}`) : quand `refunded_amount` couvre le montant
+   demandé, la commande est réglée, et la réclamation liée passe à
+   `refund_status=succeeded` ;
+3. une commande restée en `REFUND_PENDING` sans demande de remboursement envoyée
+   (échec juste après l'annulation) est redemandée avec la même clé d'idempotence.
+
+Réglage : `REFUND_RECONCILIATION_INTERVAL_SECONDS` (défaut 60, `0` désactive la
+boucle). Un callback `payment.refunded` de DiddiPay, s'il arrive un jour, produit
+le même résultat (traitement idempotent).
+
 ## V1 et V2
 
 La V1 ne séquestre pas les fonds et ne déclenche pas de release vendeur. Une
