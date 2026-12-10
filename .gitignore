@@ -8,6 +8,7 @@ venv/
 .env
 .env.*
 !.env.example
+shop-wallet.env
 portainer.env
 portainer.env.*
 !portainer.env.example

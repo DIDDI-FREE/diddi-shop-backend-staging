@@ -26,14 +26,14 @@ Git. Les exemples ci-dessous décrivent des noms de variables, pas des secrets.
 | Retraits vendeur | `DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF` (5000), `DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF` (0), `DIDDI_SHOP_SELLER_WITHDRAWAL_QUOTE_TTL_SECONDS` (900), `DIDDI_SHOP_WITHDRAWAL_RECONCILIATION_INTERVAL_SECONDS` (60, 0 coupe la relecture) | frais et minimum propres à Shop ; relecture des payouts DiddiPay |
 | DiddiObserve | `OTEL_*`, `DEPLOYMENT_ID`, `DIDDI_COMPONENT` | OTLP et ressource telemetry |
 
-## Paramètres du portefeuille et des boucles : `shop-wallet.env`
+## Paramètres du portefeuille et des boucles
 
-Le fichier `shop-wallet.env` (à la racine du dépôt, **sans aucun secret**) liste, avec leur valeur par défaut et un commentaire,
-tous les paramètres du portefeuille vendeur, des boucles de fond et des expirations. Dans Portainer : Stacks, la stack
-`diddishop`, Environment variables, « Load variables from .env file », puis redéployer (c'est vous qui le faites). Sans ce
-fichier, la stack se comporte pareil : chaque valeur a la même par défaut dans `docker-compose.yml`.
-`tests/test_deploy_env.py` garde le fichier vrai : chaque variable est un vrai réglage, avec sa valeur par défaut, et est
-bien transmise au conteneur par `docker-compose.yml`.
+Tous les paramètres du portefeuille vendeur, des boucles de fond et des expirations sont listés dans `docker-compose.yml`
+avec leur valeur par défaut : sans rien définir, la stack fonctionne. Pour en changer un, on le définit dans les variables
+d'environnement de la stack Portainer. Les valeurs réelles (et les secrets) vivent dans Portainer ou dans un fichier local
+`shop-wallet.env`, ignoré par git : **aucun fichier de valeurs n'est versionné**.
+`tests/test_deploy_env.py` garde le compose vrai : chaque variable est un vrai réglage, avec la même valeur par défaut que
+`Settings`.
 
 ## Retour navigateur DiddiPay
 
