@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from app_base.core.errors import ConflictError, NotFoundError
+from app_base.core.errors import ForbiddenError, NotFoundError
 from app_base.modules.shops.domain import Shop, ShopRepository, ShopStatus
 
 
@@ -18,7 +18,7 @@ class ShopService:
         if shop is None:
             raise NotFoundError("shop not found")
         if shop.owner_id != owner_id:
-            raise ConflictError("shop does not belong to actor")
+            raise ForbiddenError("shop does not belong to actor")
         return shop
 
     async def get(self, shop_id: str) -> Shop:

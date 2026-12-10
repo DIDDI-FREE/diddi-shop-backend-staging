@@ -1,5 +1,5 @@
 
-from app_base.core.errors import ConflictError, InsufficientStockError
+from app_base.core.errors import ConflictError, InsufficientStockError, NotFoundError
 from app_base.modules.cart.domain import Cart, CartLine, CartRepository
 from app_base.modules.catalog.domain import ProductRepository
 
@@ -40,7 +40,9 @@ class CartService:
         if quantity <= 0:
             raise ValueError("quantity must be positive")
         product = await self.products.get(product_id)
-        if product is None or product.status.value != "published":
+        if product is None:
+            raise NotFoundError("product not found")
+        if product.status.value != "published":
             raise ConflictError("product is not purchasable")
         cart = await self.get(customer_id)
         for line in cart.lines:
@@ -76,7 +78,7 @@ class CartService:
         cart = await self.get(customer_id)
         line = next((line for line in cart.lines if line.product_id == product_id), None)
         if line is None:
-            raise ConflictError("cart line not found")
+            raise NotFoundError("cart line not found")
         product = await self.products.get(product_id)
         if product is None or product.status.value != "published":
             raise ConflictError("product is not purchasable")
@@ -98,6 +100,6 @@ class CartService:
         original_size = len(cart.lines)
         cart.lines = [line for line in cart.lines if line.product_id != product_id]
         if len(cart.lines) == original_size:
-            raise ConflictError("cart line not found")
+            raise NotFoundError("cart line not found")
         await self.repository.save(cart)
         return cart
