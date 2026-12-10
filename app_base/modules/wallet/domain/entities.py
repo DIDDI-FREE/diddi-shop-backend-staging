@@ -14,6 +14,7 @@ from uuid import uuid4
 class WalletEntryType(StrEnum):
     ORDER_PENDING = "order_pending"      # earned, withdrawable after the hold delay
     ORDER_AVAILABLE = "order_available"  # earned, withdrawable at once (delay 0)
+    ORDER_RELEASED = "order_released"    # the hold delay ended: earnings move from pending to available
     ORDER_REVERSED = "order_reversed"    # a refund took back (part of) what the order had earned
     WITHDRAWAL_RESERVED = "withdrawal_reserved"    # a withdrawal was asked: money set aside
     WITHDRAWAL_SUCCEEDED = "withdrawal_succeeded"  # DiddiPay paid it: the reserve is spent
@@ -95,6 +96,15 @@ class WithdrawalQuote:
     id: str = field(default_factory=lambda: str(uuid4()))
     currency: str = "XOF"
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+@dataclass(frozen=True)
+class PendingEarning:
+    """Money still held in `pending` for one order."""
+
+    shop_id: str
+    order_id: str
+    pending_minor: int
 
 
 @dataclass(frozen=True)
@@ -185,6 +195,10 @@ class WalletRepository(Protocol):
         self, *, negative_only: bool = False, limit: int = 50, offset: int = 0
     ) -> list[SellerWallet]:
         """Most indebted first."""
+        ...
+
+    async def list_pending_orders(self, *, limit: int = 100) -> list[PendingEarning]:
+        """Orders whose ledger lines still leave money in `pending` (sum of their `pending_delta` > 0)."""
         ...
 
     async def total_debt(self) -> int:

@@ -17,6 +17,7 @@ from app_base.core.wallet_models import (
 from app_base.modules.wallet.domain.entities import (
     FINAL_WITHDRAWAL_STATUSES,
     InsufficientBalance,
+    PendingEarning,
     SellerWallet,
     WalletEntry,
     WalletEntryType,
@@ -159,6 +160,14 @@ class InMemoryWalletRepository:
         rows = sorted((w for w in self.wallets.values() if not negative_only or w.available_balance < 0),
                       key=lambda w: w.available_balance)
         return [replace(w) for w in rows[offset: offset + limit]]
+
+    async def list_pending_orders(self, *, limit=100) -> list[PendingEarning]:
+        held: dict[tuple[str, str], int] = {}
+        for entry in self.entries:
+            if entry.order_id is not None:
+                key = (entry.shop_id, entry.order_id)
+                held[key] = held.get(key, 0) + entry.pending_delta
+        return [PendingEarning(shop, order, amount) for (shop, order), amount in held.items() if amount > 0][:limit]
 
     async def total_debt(self) -> int:
         return -sum(w.available_balance for w in self.wallets.values() if w.available_balance < 0)
@@ -415,6 +424,19 @@ class SqlWalletRepository:
         query = query.order_by(SellerWalletModel.available_balance.asc(), SellerWalletModel.shop_id).limit(limit).offset(offset)
         async with self.factory() as session:
             return [_wallet(row) for row in (await session.execute(query)).scalars()]
+
+    async def list_pending_orders(self, *, limit=100) -> list[PendingEarning]:
+        pending = func.sum(SellerWalletEntryModel.pending_delta)
+        query = (
+            select(SellerWalletEntryModel.shop_id, SellerWalletEntryModel.order_id, pending)
+            .where(SellerWalletEntryModel.order_id.is_not(None))
+            .group_by(SellerWalletEntryModel.shop_id, SellerWalletEntryModel.order_id)
+            .having(pending > 0)
+            .order_by(func.min(SellerWalletEntryModel.seq))
+            .limit(limit)
+        )
+        async with self.factory() as session:
+            return [PendingEarning(shop, order, int(amount)) for shop, order, amount in (await session.execute(query)).all()]
 
     async def total_debt(self) -> int:
         async with self.factory() as session:

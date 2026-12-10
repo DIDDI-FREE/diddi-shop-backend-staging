@@ -1283,3 +1283,22 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Alternatives écartées : ajouter des exceptions ou des lignes à la baseline ; ignorer `TID251` pour ces fichiers.
 - Source : Utilisateur (« se conformer d'abord à l'architecture en place, c'est absolu ») ; Agent pour l'exécution.
 - Impact : modules `wallet`, `rewards`, adaptateurs DiddiPay et Rewards, lifespan, tests (imports, `PayoutGatewayError`).
+
+### D-096 — Libération des gains retenus (portefeuille vendeur, lot W5)
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur W5
+- Décision : quand `DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS` est supérieur à 0, un gain est crédité en `pending` avec sa
+  date de libération (`delivered_at` + délai, dans la ligne). Une boucle (`WALLET_FUNDS_RELEASE_INTERVAL_SECONDS`,
+  60 s, 0 coupe) écrit une ligne `order_released` par commande dont la date est passée : `pending` vers
+  `available`, pour ce qui reste en `pending` (un remboursement a pu en reprendre une part, D-090). Une
+  réclamation ouverte sur la commande garde l'argent retenu ; la boucle le libère dès qu'elle est décidée en
+  faveur du vendeur, ou la reprise (W3) le prend dans `pending` si elle l'est pour l'acheteur. Idempotent :
+  une seule ligne par commande. Sans date stockée, repli sur la création de la ligne + le délai.
+- Pourquoi : c'est la retenue de la V2 sans séquestre chez DiddiPay : le vendeur ne peut retirer qu'après le délai
+  et sans litige. Avec un délai de 0 (V1) rien n'est retenu, la boucle n'a rien à faire.
+- Alternatives écartées : libérer à la lecture du solde (pas de ligne, pas d'historique) ; un compteur par commande
+  dans la table des commandes (couplage avec les commandes).
+- Source : Utilisateur (cadrage du portefeuille, délai de retenue variable) ; Agent (à valider) pour le repli.
+- Impact : module wallet (`release_due_funds`, `list_pending_orders`, type `order_released`), lifespan, settings.
+- Vérifié : tests unitaires ; sur PostgreSQL 16 jetable (Docker), la requête de regroupement ne liste que les
+  commandes qui retiennent encore de l'argent, quatre balayages simultanés libèrent chaque commande une fois.

@@ -106,6 +106,7 @@ async def lifespan(app: FastAPI):
         app.state.wallet_repository,
         app.state.shop_repository,
         funds_hold_hours=app.state.settings.seller_funds_hold_hours,
+        claims=app.state.claim_repository,
     )
     app.state.withdrawal_service = WithdrawalService(
         app.state.wallet_repository,
@@ -219,6 +220,10 @@ async def lifespan(app: FastAPI):
                 background.append(asyncio.create_task(run_periodically(
                     "reconcile-withdrawals", app.state.withdrawal_service.reconcile_due,
                     settings.withdrawal_reconciliation_interval_seconds)))
+            if settings.wallet_funds_release_interval_seconds > 0:
+                background.append(asyncio.create_task(run_periodically(
+                    "release-seller-funds", app.state.wallet_service.release_due_funds,
+                    settings.wallet_funds_release_interval_seconds)))
         yield
     finally:
         for task in background:

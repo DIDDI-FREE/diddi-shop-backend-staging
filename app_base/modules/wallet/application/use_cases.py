@@ -28,6 +28,10 @@ def delivered_at_of(order: Order) -> datetime | None:
     return None
 
 
+def release_key(order_id: str) -> str:
+    return f"diddishop:order:{order_id}:seller-release:v1"
+
+
 def earning_key(order_id: str) -> str:
     return f"diddishop:order:{order_id}:seller-earning:v1"
 
@@ -37,10 +41,13 @@ def reversal_key(order_id: str, operation: str) -> str:
 
 
 class SellerWalletService:
-    def __init__(self, repository: WalletRepository, shops: ShopRepository, *, funds_hold_hours: int = 0) -> None:
+    def __init__(
+        self, repository: WalletRepository, shops: ShopRepository, *, funds_hold_hours: int = 0, claims=None
+    ) -> None:
         self.repository = repository
         self.shops = shops
         self.funds_hold_hours = funds_hold_hours
+        self.claims = claims  # to keep money held while a claim is open on its order
 
     async def credit_delivered_order(self, order: Order, *, now: datetime | None = None) -> WalletEntry | None:
         """Credit the seller's share once the order is delivered (idempotent on the order).
@@ -79,8 +86,54 @@ class SellerWalletService:
                 "snapshot_sha256": snapshot.sha256,
                 "backfilled": snapshot.backfilled,
                 "hold_hours": self.funds_hold_hours,
+                **({"release_at": (delivered_at + timedelta(hours=self.funds_hold_hours)).isoformat()} if held else {}),
             },
         )
+
+    async def release_due_funds(self, now: datetime | None = None, limit: int = 100) -> int:
+        """Move earnings from `pending` to `available` once their hold delay has ended.
+
+        Money stays held while a claim is open on its order. Idempotent: one `order_released` line per
+        order, for whatever is still pending (a refund may already have taken part of it back).
+        Returns the number of orders released.
+        """
+        now = now or datetime.now(UTC)
+        released = 0
+        for held in await self.repository.list_pending_orders(limit=limit):
+            try:
+                lines = await self.repository.list_entries(held.shop_id, limit=100, order_id=held.order_id)
+                earning = next((line for line in lines if line.idempotency_key == earning_key(held.order_id)), None)
+                if earning is None or now < self._release_at(earning):
+                    continue
+                if self.claims is not None and await self.claims.get_open_for_order(held.order_id):
+                    continue
+                shop = await self.shops.get(held.shop_id)
+                entry = await self.repository.apply_entry(
+                    held.shop_id,
+                    shop.owner_id if shop else "",
+                    WalletEntryType.ORDER_RELEASED,
+                    held.pending_minor,
+                    idempotency_key=release_key(held.order_id),
+                    pending_delta=-held.pending_minor,
+                    available_delta=held.pending_minor,
+                    order_id=held.order_id,
+                    metadata={"released_at": now.isoformat()},
+                )
+                released += 1 if entry is not None else 0
+            except Exception:
+                logger.exception("wallet.release_failed", extra={"order_id": held.order_id})
+        return released
+
+    def _release_at(self, earning: WalletEntry) -> datetime:
+        stored = earning.metadata.get("release_at")
+        if isinstance(stored, str):
+            try:
+                value = datetime.fromisoformat(stored)
+                return value if value.tzinfo else value.replace(tzinfo=UTC)
+            except ValueError:
+                pass
+        created = earning.created_at if earning.created_at.tzinfo else earning.created_at.replace(tzinfo=UTC)
+        return created + timedelta(hours=self.funds_hold_hours)
 
     async def reverse_for_refund(self, order: Order, refunded_minor: int, operation: str) -> WalletEntry | None:
         """Take back, pro rata, the seller share of an order the buyer is refunded for.

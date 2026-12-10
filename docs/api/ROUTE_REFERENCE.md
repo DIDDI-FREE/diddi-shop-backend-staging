@@ -140,7 +140,7 @@ valeurs existantes.
 
 - Auth : idem. Paramètres : `limit` (1 à 100, défaut 50), `offset`, `order_id`.
 - Réponse : `items`, plus récentes d'abord ; chaque ligne : `id`, `type` (`order_pending`,
-  `order_available`, `order_reversed`), `amount_minor`, `pending_delta_minor`, `available_delta_minor`,
+  `order_available`, `order_released`, `order_reversed`), `amount_minor`, `pending_delta_minor`, `available_delta_minor`,
   `reserved_delta_minor`, `order_id`, `details` (commission, articles, empreinte du snapshot),
   `created_at`.
 - Le crédit est écrit à la livraison confirmée ; jamais au paiement. Une réclamation gagnée par
