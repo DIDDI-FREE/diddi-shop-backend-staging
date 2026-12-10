@@ -1,8 +1,9 @@
 from uuid import uuid4
 
-from app_base.core.errors import ConflictError, NotFoundError
+from app_base.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app_base.modules.catalog.domain import (
     ALLOWED_PRODUCT_IMAGE_MIME_TYPES,
+    MAX_PENDING_PHOTO_UPLOADS,
     MAX_PRODUCT_PHOTOS,
     Product,
     ProductRepository,
@@ -22,7 +23,7 @@ class CatalogService:
         price_minor = ceil_xof(price_minor)
         shop = await self.shops.get(shop_id)
         if shop is None or shop.owner_id != owner_id:
-            raise ConflictError("shop ownership invalid")
+            raise ForbiddenError("shop ownership invalid")
         if shop.status != ShopStatus.ACTIVE:
             raise ConflictError("suspended shop cannot publish products")
         if price_minor < 0 or stock < 0:
@@ -46,7 +47,7 @@ class CatalogService:
         product = await self.get(product_id)
         shop = await self.shops.get(product.shop_id)
         if shop is None or shop.owner_id != owner_id:
-            raise ConflictError("product ownership invalid")
+            raise ForbiddenError("product ownership invalid")
         if product.status not in {ProductStatus.DRAFT, ProductStatus.PAUSED}:
             raise ConflictError("only draft or paused products can be published")
         product.status = ProductStatus.PUBLISHED
@@ -57,7 +58,7 @@ class CatalogService:
         product = await self.get(product_id)
         shop = await self.shops.get(product.shop_id)
         if shop is None or shop.owner_id != owner_id:
-            raise ConflictError("product ownership invalid")
+            raise ForbiddenError("product ownership invalid")
         if product.status != ProductStatus.PUBLISHED:
             raise ConflictError("only published products can be paused")
         product.status = ProductStatus.PAUSED
@@ -68,7 +69,7 @@ class CatalogService:
         product = await self.get(product_id)
         shop = await self.shops.get(product.shop_id)
         if shop is None or shop.owner_id != owner_id:
-            raise ConflictError("product ownership invalid")
+            raise ForbiddenError("product ownership invalid")
         if product.status == ProductStatus.RETIRED:
             return product
         product.status = ProductStatus.RETIRED
@@ -79,6 +80,15 @@ class CatalogService:
         product = await self.repository.get(product_id)
         if product is None:
             raise NotFoundError("product not found")
+        return product
+
+    async def get_visible(self, product_id: str, viewer_id: str | None, privileged: bool = False) -> Product:
+        """Read a product; a draft is only visible to its shop owner and operators."""
+        product = await self.get(product_id)
+        if product.status == ProductStatus.DRAFT and not privileged:
+            shop = await self.shops.get(product.shop_id)
+            if viewer_id is None or shop is None or shop.owner_id != viewer_id:
+                raise NotFoundError("product not found")
         return product
 
     async def list_published(
@@ -94,13 +104,13 @@ class CatalogService:
         if owner_id is not None:
             shop = await self.shops.get(shop_id)
             if shop is None or shop.owner_id != owner_id:
-                raise ConflictError("shop ownership invalid")
+                raise ForbiddenError("shop ownership invalid")
         return await self.repository.list_for_shop(shop_id)
 
     async def list_for_owner(self, owner_id: str, shop_id: str | None = None) -> list[Product]:
         shops = [await self.shops.get(shop_id)] if shop_id else await self.shops.list_for_owner(owner_id)
         if shop_id and (shops[0] is None or shops[0].owner_id != owner_id):
-            raise ConflictError("shop ownership invalid")
+            raise ForbiddenError("shop ownership invalid")
         products: list[Product] = []
         for shop in shops:
             if shop is not None:
@@ -123,7 +133,7 @@ class CatalogService:
         product = await self.get(product_id)
         shop = await self.shops.get(product.shop_id)
         if shop is None or shop.owner_id != owner_id:
-            raise ConflictError("product ownership invalid")
+            raise ForbiddenError("product ownership invalid")
         if price_minor is not None and price_minor < 0:
             raise ValueError("price must be non-negative")
         if stock is not None and stock < 0:
@@ -144,9 +154,14 @@ class CatalogService:
         product = await self.get(product_id)
         shop = await self.shops.get(product.shop_id)
         if shop is None or shop.owner_id != owner_id:
-            raise ConflictError("product ownership invalid")
+            raise ForbiddenError("product ownership invalid")
         if self.files is None:
             raise ConflictError("DiddiFiles is not configured")
+        # DiddiFiles knows only DiddiShop's technical identity, not the seller:
+        # only a file whose upload session was issued for this very product may
+        # be attached, never another seller's file.
+        if file_id not in product.photo_file_ids and file_id not in product.pending_photo_file_ids:
+            raise ConflictError("file was not uploaded for this product")
         if len(product.photo_file_ids) >= MAX_PRODUCT_PHOTOS and file_id not in product.photo_file_ids:
             raise ConflictError(f"a product cannot have more than {MAX_PRODUCT_PHOTOS} photos")
         await self.files.confirm_upload(file_id)
@@ -159,7 +174,9 @@ class CatalogService:
             raise ConflictError("product image is not confirmed")
         if file_id not in product.photo_file_ids:
             product.photo_file_ids.append(file_id)
-            await self.repository.save(product)
+        if file_id in product.pending_photo_file_ids:
+            product.pending_photo_file_ids.remove(file_id)
+        await self.repository.save(product)
         return product
 
     async def create_photo_upload_session(
@@ -173,10 +190,10 @@ class CatalogService:
         product = await self.get(product_id)
         shop = await self.shops.get(product.shop_id)
         if shop is None or shop.owner_id != owner_id:
-            raise ConflictError("product ownership invalid")
+            raise ForbiddenError("product ownership invalid")
         if self.files is None:
             raise ConflictError("DiddiFiles is not configured")
-        return await self.files.create_upload_session({
+        session = await self.files.create_upload_session({
             "filename": filename,
             "mime_type": content_type,
             "size_bytes": size_bytes,
@@ -184,6 +201,12 @@ class CatalogService:
             "purpose": "diddishop_product_image",
             "metadata": {"product_id": product_id},
         })
+        file_id = str(session.get("file_id") or "")
+        if file_id and file_id not in product.pending_photo_file_ids:
+            product.pending_photo_file_ids.append(file_id)
+            del product.pending_photo_file_ids[:-MAX_PENDING_PHOTO_UPLOADS]
+            await self.repository.save(product)
+        return session
 
     async def photo_urls(self, product: Product) -> list[str]:
         if self.files is None:

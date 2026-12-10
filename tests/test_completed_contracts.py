@@ -7,6 +7,7 @@ from app_base.core.errors import (
     ClaimWindowExpiredError,
     ConflictError,
     DeliveryAlreadyPickedUpError,
+    NotFoundError,
 )
 from app_base.modules.cart.application import CartService
 from app_base.modules.cart.domain import CartLine
@@ -59,7 +60,7 @@ async def test_cart_set_quantity_replaces_value_and_rejects_missing_line():
 
     updated = await cart_service.set_quantity("buyer-1", "p1", 4)
     assert updated.lines[0].quantity == 4
-    with pytest.raises(ConflictError, match="cart line not found"):
+    with pytest.raises(NotFoundError, match="cart line not found"):
         await cart_service.set_quantity("buyer-1", "missing", 1)
 
 

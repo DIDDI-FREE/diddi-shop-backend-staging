@@ -1035,3 +1035,32 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   création, au plus 30 min d'écart avec l'expiration des impayés) ; laisser le support annuler.
 - Source : Plan (24 h) ; Agent (à valider) pour le mécanisme.
 - Impact : finance, lifespan. Pas de nouveau réglage : `EXPIRY_SWEEP_INTERVAL_SECONDS` (0 coupe).
+### D-082 — Écarts de contrat mineurs alignés (ticket coord 250)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 250
+- Décision : refus de propriété boutique/produit en 403 FORBIDDEN ; produit
+  inconnu ou ligne de panier absente en 404 ; un produit `draft` n'est lisible
+  que par son propriétaire et les opérateurs (404 sinon) ; listes catalogue
+  paginées (`limit` 1 à 100 défaut 100, `cursor`, `next_cursor`) ; annulation
+  d'une commande déjà annulée documentée comme idempotente (200).
+- Pourquoi : le contrat annonce ces statuts ; les brouillons fuyaient sans jeton.
+- Alternatives écartées : défaut `limit=50` (casserait les écrans qui lisent tout
+  d'un coup) ; 409 pour l'annulation répétée.
+- Source : Agent (à valider) ; ticket 250.
+- Impact : catalogue, panier, boutiques, frontend (refus 403 et pagination).
+  Non traité : point 5 (staging en retard, déploiement) et point 6
+  (`recipient_phone` = téléphone payeur PawaPay, décision produit).
+### D-081 — Une photo doit venir d'une upload-session du même produit (ticket coord 249)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 249
+- Décision : DiddiShop mémorise sur le produit les `file_id` émis par ses
+  upload-sessions (`pending_photo_file_ids`, 16 au plus) et n'attache une photo
+  que si son `file_id` y figure. Refus : 409 CONFLICT.
+- Pourquoi : DiddiFiles ne connaît que l'identité technique de DiddiShop et ne
+  renvoie ni propriétaire ni métadonnées ; un vendeur pouvait attacher le
+  fichier d'un autre.
+- Alternatives écartées : demander à DiddiFiles le `product_id` (non exposé) ;
+  table dédiée avec migration (inutile, le produit est stocké en JSON).
+- Source : Agent (à valider) ; ticket 249.
+- Impact : catalogue. Un fichier téléversé avant ce correctif et pas encore
+  attaché doit être renvoyé via une nouvelle upload-session.
