@@ -11,6 +11,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-diddishop}
       POSTGRES_USER: ${POSTGRES_USER:-diddishop}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Portainer}
+    networks:
+      default:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -21,6 +23,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    networks:
+      default:
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -88,8 +92,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    ports:
-      - "${DIDDI_SHOP_API_PORT:-48180}:8000"
+    # ports:
+    #   - "${DIDDI_SHOP_API_PORT:-48180}:8000"
+    networks:
+      default:
+      nginx-proxy-manager_default:
+        aliases:
+          - diddishop-api
     healthcheck:
       test:
         - CMD
@@ -109,9 +118,18 @@ services:
       dockerfile: Dockerfile.docs
     environment:
       DOCS_PUBLIC_ENABLED: ${DOCS_PUBLIC_ENABLED:-false}
-    ports:
-      - "${DIDDI_SHOP_DOCS_PORT:-48182}:80"
+    # ports:
+    #   - "${DIDDI_SHOP_DOCS_PORT:-48182}:80"
+    networks:
+      default:
+      nginx-proxy-manager_default:
+        aliases:
+          - diddishop-docs
     restart: unless-stopped
 
+networks:
+  default:
+  nginx-proxy-manager_default:
+    external: true
 volumes:
   diddishop-postgres:
