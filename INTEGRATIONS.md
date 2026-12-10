@@ -40,7 +40,7 @@ Facts for DiddiRewards are not an event stream: they are sent by HTTP (section 2
 | Audience `diddishop` for service tokens (`DIDDI_SHOP_JWT_AUDIENCE`) | `diddi-support`, `diddi-admin` (not verified) | `core/auth_deps.py` |
 | Business references: payments `diddishop:checkout:<checkout_id>`; withdrawals `diddishop:shop:<shop_id>:withdrawal:<withdrawal_id>`; fact ids `diddishop:order.<type>:<order_id>` | `diddi-pay-backend`, `diddi-rewards` | `modules/checkout/`, `modules/wallet/application/withdrawals.py`, `modules/rewards/application/facts.py` |
 | Operator command `python -m app_base.workers.backfill_seller_wallets` (dry run by default) | the human who runs the stack | `workers/backfill_seller_wallets.py`, `docs/operations/seller-wallet-backfill.md` |
-| Deploy parameters `shop-wallet.env` (no secret) | the human (Portainer) | repo root, `docker-compose.yml` |
+| Deploy parameters (wallet, loops, expiry) | the human (Portainer) | `docker-compose.yml` |
 
 ## 2. Consumes (this module depends on others)
 
@@ -86,7 +86,7 @@ Env var names only, never values.
 | Business reference formats (`diddishop:checkout:`, `diddishop:shop:...:withdrawal:`) | `diddi-pay-backend` | Callbacks cannot be matched to a checkout or withdrawal |
 | Fact shapes or ids (`diddishop:order.paid:...`) or the bonus confirmation | `diddi-rewards` | Referrals and bonuses are miscounted or never paid |
 | Service client names in `SERVICE_CLIENT_IDS` | `diddifree-auth`, `diddi-pay-backend` (`PAYMENT_SERVICE_CLIENT_IDS`, `PAYMENT_CALLBACK_TARGETS`), `diddi-rewards` | 401/403, or callbacks that are never delivered |
-| The commission, hold, fee or minimum settings (`shop-wallet.env`) | the human, and the tester (ticket 421) | Amounts credited and withdrawn change; only new orders get a new commission |
+| The commission, hold, fee or minimum settings (Portainer variables) | the human, and the tester (ticket 421) | Amounts credited and withdrawn change; only new orders get a new commission |
 
 ## 5. Open questions
 - **No consumer found for the buyer and seller APIs.** `diddifree-frontend` has no DiddiShop package (its spec calls DiddiShop out of scope), and `diddi-admin` has no DiddiShop module. Who builds the screens is not decided (tickets sent to the PM, the frontend and the admin).

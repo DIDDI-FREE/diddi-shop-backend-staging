@@ -72,7 +72,7 @@ services:
       DIDDI_SHOP_SELLER_COMMISSION_BPS: ${DIDDI_SHOP_SELLER_COMMISSION_BPS:-1000}
       DIDDI_SHOP_SELLER_RELEASE_ENABLED: ${DIDDI_SHOP_SELLER_RELEASE_ENABLED:-false}
       # Seller wallet, background loops and order expiry: parameters only, every default works as is.
-      # Import `shop-wallet.env` in Portainer to see and change them.
+      # Set them in Portainer's environment variables to change them (never commit a values file).
       DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS: ${DIDDI_SHOP_SELLER_FUNDS_HOLD_HOURS:-0}
       DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF: ${DIDDI_SHOP_SELLER_MIN_WITHDRAWAL_XOF:-5000}
       DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF: ${DIDDI_SHOP_SELLER_WITHDRAWAL_FEE_XOF:-0}
