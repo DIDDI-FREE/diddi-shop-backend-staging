@@ -1283,3 +1283,16 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Alternatives écartées : ajouter des exceptions ou des lignes à la baseline ; ignorer `TID251` pour ces fichiers.
 - Source : Utilisateur (« se conformer d'abord à l'architecture en place, c'est absolu ») ; Agent pour l'exécution.
 - Impact : modules `wallet`, `rewards`, adaptateurs DiddiPay et Rewards, lifespan, tests (imports, `PayoutGatewayError`).
+
+### D-095 — Retraits : contrat de payout confirmé par DiddiPay (ticket coord 323)
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur, corrections W4 après la réponse de DiddiPay au ticket 323
+- Décision : le callback `payout.*` porte la raison d'échec dans `failure_reason` (valeurs stables :
+  `insufficient_funds`, `operator_refused`, `invalid_phone`…) : Shop la lit (et garde `failure_code` en repli).
+  Les réseaux acceptés pour un bénéficiaire sont `orange`, `mtn` et `moov` : `wave` est retiré, DiddiPay ne
+  paie les payouts que par PawaPay (un payout `wave` serait refusé 422). DiddiPay ne prend aucun frais de retrait :
+  les frais restent ceux de Shop (D-091).
+- Pourquoi : écarts entre mon hypothèse (D-091) et le contrat réel de DiddiPay (`docs/diddipay-payouts-contract-v1.md`).
+- Alternatives écartées : garder `wave` et laisser DiddiPay refuser (le vendeur apprendrait l'erreur après coup).
+- Source : réponse de DiddiPay au ticket 323 ; l'utilisateur a demandé la correction de la raison d'échec.
+- Impact : module wallet (retraits), référence des routes.

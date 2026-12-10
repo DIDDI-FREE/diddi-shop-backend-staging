@@ -150,7 +150,7 @@ valeurs existantes.
 
 Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/seller/shops/{shop_id}/wallet`.
 
-- `PUT /beneficiary` : `{network: orange|wave|mtn|moov, phone: "+2250700000000"}`. Réponse : le portefeuille,
+- `PUT /beneficiary` : `{network: orange|mtn|moov, phone: "+2250700000000"}`. Réponse : le portefeuille,
   avec `beneficiary` (réseau et numéro masqué). Erreur : `INVALID_BENEFICIARY`.
 - `POST /withdrawal-quotes` : `{amount_minor}`. Réponse : `quote_id`, `requested_minor`, `fee_minor`,
   `payout_minor`, `expires_at`. Erreurs : `WITHDRAWAL_BELOW_MINIMUM` (avec `minimum_amount_minor`),

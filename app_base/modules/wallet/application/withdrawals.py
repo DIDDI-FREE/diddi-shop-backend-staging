@@ -36,7 +36,8 @@ from app_base.modules.wallet.domain.errors import (
 
 logger = logging.getLogger("diddi_shop.withdrawals")
 
-NETWORKS = {"orange", "wave", "mtn", "moov"}
+# DiddiPay pays out through PawaPay only: `wave` is not available for payouts (ticket 323 reply).
+NETWORKS = {"orange", "mtn", "moov"}
 PHONE = re.compile(r"^\+\d{8,15}$")
 # A 4xx other than these can only be final: the payout will never exist.
 RETRYABLE_CLIENT_ERRORS = {401, 403, 408, 425, 429}
@@ -241,7 +242,9 @@ class WithdrawalService:
         w.status = incoming
         remote_id = remote.get("id") or remote.get("payout_id")
         w.remote_payout_id = str(remote_id) if remote_id else w.remote_payout_id
-        w.failure_reason = (remote.get("failure_code") or "payout_failed") if incoming in {WithdrawalStatus.FAILED, WithdrawalStatus.DISPUTED} else None
+        # DiddiPay names it `failure_reason` (stable values: insufficient_funds, operator_refused, invalid_phone, ...).
+        failed = incoming in {WithdrawalStatus.FAILED, WithdrawalStatus.DISPUTED}
+        w.failure_reason = (remote.get("failure_reason") or remote.get("failure_code") or "payout_failed") if failed else None
         w.updated_at = datetime.now(UTC)
         if source == "reconciliation":
             w.last_reconciled_at = w.updated_at
