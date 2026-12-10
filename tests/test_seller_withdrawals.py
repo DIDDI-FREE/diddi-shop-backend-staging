@@ -120,8 +120,10 @@ async def test_the_beneficiary_is_validated_and_stored():
         await service.configure_beneficiary(shop.id, "seller-1", "orange", "0700000000")
     with pytest.raises(ConflictError):
         await service.configure_beneficiary(shop.id, "intruder", "orange", PHONE)
-    await service.configure_beneficiary(shop.id, "seller-1", " WAVE ", PHONE)
-    assert (await repository.get_by_shop(shop.id)).beneficiary == {"type": "mobile_money", "network": "wave", "phone": PHONE}
+    with pytest.raises(InvalidBeneficiary):  # DiddiPay cannot pay out to Wave
+        await service.configure_beneficiary(shop.id, "seller-1", "wave", PHONE)
+    await service.configure_beneficiary(shop.id, "seller-1", " MTN ", PHONE)
+    assert (await repository.get_by_shop(shop.id)).beneficiary == {"type": "mobile_money", "network": "mtn", "phone": PHONE}
 
 
 @pytest.mark.asyncio
@@ -173,7 +175,7 @@ async def test_a_success_callback_spends_the_reserve_once_even_if_replayed():
 async def test_a_failed_callback_gives_the_reserve_back():
     shop, repository, service, _gateway, _claims = await _world()
     withdrawal = await service.request_withdrawal(shop.id, "seller-1", 10_000, "key-0001")
-    await service.handle_payout_event("payout.failed", _callback(withdrawal, "failed", failure_code="insufficient_funds"))
+    await service.handle_payout_event("payout.failed", _callback(withdrawal, "failed", failure_reason="insufficient_funds"))
     assert await _balances(repository, shop) == (0, 20_000, 0)
     assert (await service.get_withdrawal(shop.id, "seller-1", withdrawal.id)).failure_reason == "insufficient_funds"
 
@@ -389,3 +391,19 @@ async def test_the_diddipay_webhook_routes_payout_events_to_the_wallet():
     assert client.post("/internal/v1/webhooks/diddipay", content=body, headers=headers).json() == {"status": "duplicate"}
     assert await _balances(repository, shop) == (0, 10_000, 0)
     assert client.post("/internal/v1/webhooks/diddipay", content=body, headers={**headers, "X-DiddiPay-Signature": "bad"}).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_the_older_failure_code_field_is_still_read_when_failure_reason_is_absent():
+    shop, _repository, service, _gateway, _claims = await _world()
+    withdrawal = await service.request_withdrawal(shop.id, "seller-1", 10_000, "key-0001")
+    await service.handle_payout_event("payout.failed", _callback(withdrawal, "failed", failure_code="operator_refused"))
+    assert (await service.get_withdrawal(shop.id, "seller-1", withdrawal.id)).failure_reason == "operator_refused"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_payout_without_any_reason_gets_a_generic_one():
+    shop, _repository, service, _gateway, _claims = await _world()
+    withdrawal = await service.request_withdrawal(shop.id, "seller-1", 10_000, "key-0001")
+    await service.handle_payout_event("payout.failed", _callback(withdrawal, "failed"))
+    assert (await service.get_withdrawal(shop.id, "seller-1", withdrawal.id)).failure_reason == "payout_failed"
