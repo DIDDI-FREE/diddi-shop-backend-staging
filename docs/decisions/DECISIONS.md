@@ -1393,3 +1393,21 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Utilisateur (option A choisie, 2026-12-10) ; Agent (à valider) pour la règle des états.
 - Impact : `core/api_contracts.py`, routeur des commandes, doc des routes. Additif : rien ne casse.
 - Limite : un remboursement partiel n'est pas reflété dans ce champ (il est dans le registre du portefeuille).
+### D-099 — Les paramètres du portefeuille atteignent enfin le conteneur ; `shop-wallet.env` ; `INTEGRATIONS.md`
+- Date : 2026-12-10
+- Phase / sous-lot : mise en service du portefeuille vendeur
+- Décision : `docker-compose.yml` ne transmet au conteneur que les variables qu'il liste : les 12 réglages ajoutés par
+  les lots de travail de fond et du portefeuille (retenue, minimum et frais de retrait, validité du devis, intervalles
+  des boucles, expiration des impayés, faits et actions Rewards) n'y figuraient pas, donc les définir dans Portainer
+  n'aurait rien changé. Ils sont ajoutés avec leur valeur par défaut. Le fichier `shop-wallet.env` (sans secret) les
+  liste avec un commentaire pour l'import dans Portainer, et `tests/test_deploy_env.py` vérifie que chaque variable est un
+  vrai réglage, a sa valeur par défaut dans le fichier et est transmise par le compose. `INTEGRATIONS.md` est écrit
+  (gabarit de coord) à partir du code et des routes publiées.
+- Pourquoi : les valeurs par défaut fonctionnaient, mais rien n'était réglable depuis Portainer, ce qui contredit D-085
+  (délai variable). Le dépôt n'avait pas d'`INTEGRATIONS.md` alors que les autres services en ont un.
+- Alternatives écartées : `env_file` dans le compose (changerait le contrat de déploiement ; Portainer charge déjà le fichier
+  des variables) ; ne documenter les variables que dans `configuration.md`.
+- Source : Utilisateur (fichier `shop-wallet.env`, `INTEGRATIONS.md`) ; Agent pour le constat sur le compose.
+- Impact : `docker-compose.yml`, `shop-wallet.env`, `portainer.env.example`, `tests/test_deploy_env.py`, `INTEGRATIONS.md`, docs.
+- Vérifié : `docker compose config` avec le fichier importé résout les nouvelles variables ; le test échoue quand une
+  variable manque dans le compose. Non vérifié : un import réel dans Portainer.
