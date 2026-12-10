@@ -9,6 +9,19 @@ class WithdrawalFeeExceedsAmount(ValidationError):
     code = "WITHDRAWAL_FEE_EXCEEDS_AMOUNT"
 
 
+class WithdrawalFeeUnavailable(DiddiShopError):
+    """DiddiPay could not tell the fee, so no amount can be promised to the seller."""
+
+    code = "WITHDRAWAL_FEE_UNAVAILABLE"
+    status_code = 502
+
+
+class WithdrawalFeeChanged(ConflictError):
+    """The fee DiddiPay charges is not the one the seller was shown: nothing was reserved."""
+
+    code = "WITHDRAWAL_FEE_CHANGED"
+
+
 class InvalidBeneficiary(ValidationError):
     code = "INVALID_BENEFICIARY"
 

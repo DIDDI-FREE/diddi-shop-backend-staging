@@ -171,9 +171,8 @@ class Settings(BaseSettings):
     # Hours a delivered order's earnings wait in `pending` before the seller can withdraw them.
     # 0 (V1): withdrawable at once. Raise it to start holding funds (V2).
     seller_funds_hold_hours: int = Field(default=0, ge=0)
-    # Seller withdrawals. The fee and the minimum are Shop's own (DiddiPay charges the caller none).
+    # Seller withdrawals. The minimum is Shop's own; the fee is DiddiPay's (asked through fee-quote, never computed here).
     seller_min_withdrawal_xof: int = Field(default=5_000, gt=0)
-    seller_withdrawal_fee_xof: int = Field(default=0, ge=0)
     seller_withdrawal_quote_ttl_seconds: int = Field(default=900, ge=60, le=86_400)
     # Period of the loop that reads unfinished payouts back from DiddiPay. 0 turns it off.
     withdrawal_reconciliation_interval_seconds: int = 60
