@@ -513,6 +513,19 @@ pas recalculées par DiddiShop.
 - `items` contient `product_id`, `title`, `unit_price_minor`, `quantity` et
   `line_total_minor`. Le délai vendeur est fixé à 24 heures par défaut et est
   exposé dans `seller_confirmation_deadline`.
+- `seller_earnings` (additif) : la part du vendeur sur la commande, **uniquement
+  quand l'appelant est le propriétaire de la boutique** (`GET /v1/orders/{id}`,
+  `GET /v1/orders/seller/to-confirm`, `POST /v1/orders/{id}/confirm|ready|transitions`).
+  `null` pour l'acheteur, pour un opérateur et dans `GET /v1/orders` (liste de
+  l'acheteur) : la commission n'apparaît nulle part dans leurs réponses. Contenu :
+  `items_total_minor` (articles, livraison exclue), `commission_bps`,
+  `commission_minor`, `net_minor` (ce que gagne le vendeur) et `state` :
+  `expected` (pas encore livrée), `credited` (livrée, créditée au portefeuille),
+  `none` (annulée, échec, retour ou remboursée). Le chiffre vient du snapshot figé
+  à la création de la commande ; une remise Rewards ne le change pas. `null`
+  pour une commande sans snapshot (créée avant le portefeuille) tant que le
+  rattrapage n'a pas été lancé. Un remboursement partiel n'y figure pas : voir la
+  ligne `order_reversed` de l'historique du portefeuille.
 
 ## Livraison DiddiSend
 

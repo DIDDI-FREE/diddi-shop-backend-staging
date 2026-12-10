@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from app_base.modules.cart.domain.entities import Cart
 from app_base.modules.catalog.domain.entities import Product
 from app_base.modules.checkout.domain.entities import Checkout
-from app_base.modules.orders.domain.entities import Order
+from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
+from app_base.modules.orders.domain.financial import snapshot_of
 from app_base.modules.shops.domain.entities import Shop
 from app_base.shared_kernel.money import XofAmount
 
@@ -94,6 +95,17 @@ class CartResponse(BaseModel):
     shop_subtotals: list[CartShopSubtotalResponse]
 
 
+class SellerEarningsResponse(BaseModel):
+    """What the shop owner earns on an order. Only on the owner's own view, never on the buyer's."""
+
+    items_total_minor: XofAmount = Field(ge=0)
+    commission_bps: int = Field(ge=0, le=10_000)
+    commission_minor: XofAmount = Field(ge=0)
+    net_minor: XofAmount = Field(ge=0)
+    # expected: not delivered yet; credited: delivered, in the wallet; none: cancelled or refunded.
+    state: Literal["expected", "credited", "none"]
+
+
 class OrderResponse(BaseModel):
     id: str
     shop_id: str
@@ -139,6 +151,7 @@ class OrderResponse(BaseModel):
     dropoff_longitude: float | None
     delivered_at: str | None
     status_history: list[dict[str, Any]]
+    seller_earnings: SellerEarningsResponse | None = None
 
 
 class OrderLineResponse(BaseModel):
@@ -504,7 +517,33 @@ def cart_response(
     }
 
 
-def order_response(order: Order) -> dict[str, Any]:
+def seller_earnings(order: Order) -> dict[str, Any] | None:
+    """The seller's share, from the snapshot frozen when the order was created.
+
+    None for an order that has no snapshot (created before the wallet existed, until the backfill).
+    A partial refund is not reflected here: the wallet ledger shows it.
+    """
+    snapshot = snapshot_of(order)
+    if snapshot is None:
+        return None
+    if order.payment_status in {PaymentStatus.REFUNDED, PaymentStatus.REFUND_PENDING} or order.fulfillment_status in {
+        FulfillmentStatus.CANCELLED, FulfillmentStatus.FAILED, FulfillmentStatus.RETURNED,
+    }:
+        state = "none"
+    elif order.fulfillment_status in {FulfillmentStatus.DELIVERED, FulfillmentStatus.DISPUTED, FulfillmentStatus.CLOSED}:
+        state = "credited"
+    else:
+        state = "expected"
+    return {
+        "items_total_minor": snapshot.items_total_minor,
+        "commission_bps": snapshot.commission_bps,
+        "commission_minor": snapshot.commission_minor,
+        "net_minor": snapshot.seller_net_minor,
+        "state": state,
+    }
+
+
+def order_response(order: Order, *, seller_view: bool = False) -> dict[str, Any]:
     raw_lines = order.metadata.get("lines", [])
     lines = [
         {
@@ -540,6 +579,7 @@ def order_response(order: Order) -> dict[str, Any]:
         "dropoff_longitude": (delivery_request.get("dropoff_location") or {}).get("lng"),
         "delivered_at": delivered_at,
         "status_history": list(order.status_history),
+        "seller_earnings": seller_earnings(order) if seller_view else None,
     }
 
 
