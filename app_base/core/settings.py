@@ -164,6 +164,8 @@ class Settings(BaseSettings):
     expiry_sweep_interval_seconds: int = 60
     # Period of the loop that sends facts to DiddiRewards, in seconds. 0 turns it off.
     rewards_facts_interval_seconds: int = 5
+    # Period of the loop that asks Rewards for the bonuses still to credit (retries). 0 turns it off.
+    rewards_actions_interval_seconds: int = 60
     # Delivered facts are kept this many days, then purged. They are only a delivery queue.
     rewards_facts_retention_days: int = 14
     # Hours a delivered order's earnings wait in `pending` before the seller can withdraw them.

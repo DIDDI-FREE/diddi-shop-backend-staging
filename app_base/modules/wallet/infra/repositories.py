@@ -64,6 +64,9 @@ class InMemoryWalletRepository:
             self.entries.append(entry)
             return entry
 
+    async def get_entry_by_key(self, idempotency_key: str) -> WalletEntry | None:
+        return next((e for e in self.entries if e.idempotency_key == idempotency_key), None)
+
     async def list_entries(self, shop_id, *, limit=50, offset=0, order_id=None) -> list[WalletEntry]:
         rows = [e for e in reversed(self.entries) if e.shop_id == shop_id and (order_id is None or e.order_id == order_id)]
         return rows[offset: offset + limit]
@@ -445,6 +448,13 @@ class SqlWalletRepository:
                 .where(SellerWalletModel.available_balance < 0)
             )).scalar_one()
             return int(total)
+
+    async def get_entry_by_key(self, idempotency_key: str) -> WalletEntry | None:
+        async with self.factory() as session:
+            row = (await session.execute(
+                select(SellerWalletEntryModel).where(SellerWalletEntryModel.idempotency_key == idempotency_key)
+            )).scalars().first()
+            return _entry(row) if row else None
 
     async def list_entries(self, shop_id, *, limit=50, offset=0, order_id=None) -> list[WalletEntry]:
         query = select(SellerWalletEntryModel).where(SellerWalletEntryModel.shop_id == shop_id)

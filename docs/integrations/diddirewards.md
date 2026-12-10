@@ -37,6 +37,9 @@ Les faits attendent dans `rewards_fact_outbox` ; une boucle les envoie. Rewards 
 manquant : réessai, rien n'est perdu. Refus 4xx : `failed`, log `rewards.fact.refused`. Livrés, ils sont
 purgés après `DIDDI_SHOP_REWARDS_FACTS_RETENTION_DAYS` jours.
 
-À faire côté Rewards et DiddiFreeID : connaître le service `diddishop` et donner au client Shop le scope
-`diddirewards:facts:report` (tickets coord). Les `actions` de la réponse (`credit_professional`) ne sont
-pas encore traitées : Shop n'a pas de portefeuille vendeur.
+Côté Rewards et DiddiFreeID : connaître le service `diddishop` (ticket 320, sans réponse) et donner au client Shop
+le scope `diddirewards:facts:report` (ticket 321 : fait en staging).
+
+Les `actions` `credit_professional` de la réponse sont créditées dans le portefeuille vendeur (une ligne
+`rewards_bonus`), puis confirmées à Rewards avec l'id de la ligne ; une boucle relit les actions restantes
+(`GET .../actions?status=pending`, 60 s). Voir D-097.

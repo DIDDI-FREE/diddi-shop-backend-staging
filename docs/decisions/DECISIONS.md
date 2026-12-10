@@ -1302,3 +1302,26 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : module wallet (`release_due_funds`, `list_pending_orders`, type `order_released`), lifespan, settings.
 - Vérifié : tests unitaires ; sur PostgreSQL 16 jetable (Docker), la requête de regroupement ne liste que les
   commandes qui retiennent encore de l'argent, quatre balayages simultanés libèrent chaque commande une fois.
+
+### D-097 — Bonus Rewards crédités dans le portefeuille vendeur (lot W6, décisions D13/D14 de coord)
+- Date : 2026-12-10
+- Phase / sous-lot : portefeuille vendeur W6 (remplace la limite « actions non traitées » de D-087)
+- Décision : une `action` `credit_professional` de Rewards (dans la réponse d'un fait, ou relue par
+  `GET .../actions?status=pending` toutes les 60 s, `REWARDS_ACTIONS_INTERVAL_SECONDS`) écrit UNE ligne
+  `rewards_bonus` du portefeuille, idempotente par `diddishop:rewards-action:{action_id}`, directement en `available`,
+  jamais reprise ; puis Shop confirme à Rewards `POST .../actions/{id}/done` avec `{status: done, reference: <id de la
+  ligne>}`. Si la confirmation échoue, l'action revient : le crédit n'est pas refait, la confirmation si. Montant
+  invalide, devise autre que XOF ou professionnel sans boutique : `failed` avec une raison (Rewards remet l'action à
+  l'état en attente). Le professionnel est le propriétaire des boutiques (`professional_id` du fait `order.paid`) ;
+  s'il en a plusieurs, la boutique qui a gagné de l'argent en dernier reçoit le bonus (sinon la première active).
+  Un type d'action inconnu est ignoré sans confirmation. Un échec du traitement des actions ne fait jamais revenir
+  le fait déjà livré.
+- Pourquoi : D13/D14 (coord, 2026-11-25) : chaque service tient le portefeuille de ses professionnels et crédite les
+  bonus ; sans cela Rewards redemande les mêmes actions sans fin et les vendeurs ne touchent rien.
+- Alternatives écartées : créditer le portefeuille par propriétaire (écarté : un portefeuille par boutique) ;
+  confirmer avant d'écrire la ligne ; reprendre un bonus lors d'un remboursement (interdit par la décision de coord).
+- Source : décision de coord D13/D14 ; contrat lu dans le code de DiddiRewards (`benefits_adapter.py`) ; Agent (à valider)
+  pour le choix de la boutique d'un propriétaire à plusieurs boutiques.
+- Impact : module wallet (`rewards_bonus.py`, type `rewards_bonus`), envoi des faits (hook des actions), adaptateur
+  Rewards (`pending_actions`, `confirm_action`), lifespan, settings.
+- Non vérifié : contre DiddiRewards staging (ticket 320 sans réponse). Le contrat vient de leur code, pas d'un appel réel.

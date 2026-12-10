@@ -16,6 +16,7 @@ class WalletEntryType(StrEnum):
     ORDER_AVAILABLE = "order_available"  # earned, withdrawable at once (delay 0)
     ORDER_RELEASED = "order_released"    # the hold delay ended: earnings move from pending to available
     ORDER_REVERSED = "order_reversed"    # a refund took back (part of) what the order had earned
+    REWARDS_BONUS = "rewards_bonus"      # a DIDDI bonus paid by Rewards, withdrawable at once
     WITHDRAWAL_RESERVED = "withdrawal_reserved"    # a withdrawal was asked: money set aside
     WITHDRAWAL_SUCCEEDED = "withdrawal_succeeded"  # DiddiPay paid it: the reserve is spent
     WITHDRAWAL_RELEASED = "withdrawal_released"    # DiddiPay failed it: the reserve comes back
@@ -152,6 +153,8 @@ class WalletRepository(Protocol):
     async def list_entries(
         self, shop_id: str, *, limit: int = 50, offset: int = 0, order_id: str | None = None
     ) -> list[WalletEntry]: ...
+
+    async def get_entry_by_key(self, idempotency_key: str) -> WalletEntry | None: ...
 
     async def set_beneficiary(self, shop_id: str, owner_id: str, beneficiary: dict[str, Any]) -> SellerWallet:
         """Create the wallet if needed and set where the money goes."""

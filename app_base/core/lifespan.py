@@ -48,6 +48,7 @@ from app_base.modules.rewards.infra.facts_store import InMemoryRewardFactStore, 
 from app_base.modules.shops.application.use_cases import ShopService
 from app_base.modules.shops.infra.repositories import InMemoryShopRepository
 from app_base.modules.support.application.use_cases import SupportContextService
+from app_base.modules.wallet.application.rewards_bonus import RewardsBonusService
 from app_base.modules.wallet.application.use_cases import SellerWalletService
 from app_base.modules.wallet.application.withdrawals import WithdrawalService
 from app_base.modules.wallet.infra.repositories import InMemoryWalletRepository, SqlWalletRepository
@@ -107,6 +108,9 @@ async def lifespan(app: FastAPI):
         app.state.shop_repository,
         funds_hold_hours=app.state.settings.seller_funds_hold_hours,
         claims=app.state.claim_repository,
+    )
+    app.state.rewards_bonus_service = RewardsBonusService(
+        app.state.wallet_repository, app.state.shop_repository, app.state.integrations.diddirewards
     )
     app.state.withdrawal_service = WithdrawalService(
         app.state.wallet_repository,
@@ -201,6 +205,7 @@ async def lifespan(app: FastAPI):
                 sender = RewardFactSender(
                     fact_store, app.state.integrations.diddirewards,
                     retention_days=settings.rewards_facts_retention_days,
+                    actions_handler=app.state.rewards_bonus_service.handle_actions,
                 )
                 background.append(asyncio.create_task(run_periodically(
                     "send-rewards-facts", sender.run_once, settings.rewards_facts_interval_seconds)))
@@ -220,6 +225,10 @@ async def lifespan(app: FastAPI):
                 background.append(asyncio.create_task(run_periodically(
                     "reconcile-withdrawals", app.state.withdrawal_service.reconcile_due,
                     settings.withdrawal_reconciliation_interval_seconds)))
+            if settings.rewards_actions_interval_seconds > 0 and settings.diddirewards_base_url:
+                background.append(asyncio.create_task(run_periodically(
+                    "credit-rewards-bonuses", app.state.rewards_bonus_service.process_pending,
+                    settings.rewards_actions_interval_seconds)))
             if settings.wallet_funds_release_interval_seconds > 0:
                 background.append(asyncio.create_task(run_periodically(
                     "release-seller-funds", app.state.wallet_service.release_due_funds,

@@ -19,6 +19,26 @@ class DiddiRewardsAdapter(ServiceAdapter):
             raise RewardsServiceError(response.status_code)
         return response.json()
 
+    async def pending_actions(self) -> list[dict]:
+        """What Shop must still do for Rewards (wallet credits), to retry after a failure."""
+        response = await self.request("GET", f"{self._shop_prefix}/actions", params={"status": "pending"})
+        if response.status_code >= 400:
+            raise RewardsServiceError(response.status_code)
+        return response.json().get("actions", [])
+
+    async def confirm_action(
+        self, action_id: str, *, status: str, reference: str | None, reason: str | None, idempotency_key: str
+    ) -> dict:
+        """Tell Rewards the wallet line was written (`done`, with its id) or could not be (`failed`)."""
+        body = {"status": status, **({"reference": reference} if reference else {}), **({"reason": reason} if reason else {})}
+        response = await self.request(
+            "POST", f"{self._shop_prefix}/actions/{action_id}/done",
+            headers={"Idempotency-Key": idempotency_key}, json=body,
+        )
+        if response.status_code >= 400:
+            raise RewardsServiceError(response.status_code)
+        return response.json()
+
     async def quote(self, payload: dict) -> RewardQuote:
         response = await self.request("POST", f"{self._shop_prefix}/benefits/quote", json=normalize_money_tree(payload))
         response.raise_for_status()
