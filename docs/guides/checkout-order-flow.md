@@ -133,3 +133,12 @@ Un paiement qui aboutit après l'annulation (`payment.succeeded` sur une command
 n'est jamais retenu : la commande passe à `REFUND_PENDING` et la boucle de remboursement
 rembourse le client ; le checkout reste `payment_failed`.
 
+## Commande payée mais jamais confirmée par le vendeur : expiration à 24 h
+
+Une commande `TO_CONFIRM` dont `seller_confirmation_deadline` est dépassée est annulée par la
+même boucle de fond (`EXPIRY_SWEEP_INTERVAL_SECONDS`, défaut 60) : motif `seller_unresponsive`,
+acteur `system`, stock rendu, remboursement demandé à DiddiPay (puis suivi par la boucle de
+remboursement). Une commande déjà confirmée (`TO_PREPARE` et après) n'expire jamais. Si le
+remboursement échoue, la commande reste `CANCELLED / REFUND_PENDING` et la boucle de
+remboursement le redemande.
+

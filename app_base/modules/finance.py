@@ -112,7 +112,7 @@ class FinanceService:
         await self._settle_refund(order.id, expected, order.metadata.get("refund_id"))
         return True
 
-    async def cancel(self, order_id: str, reason: str) -> Order:
+    async def cancel(self, order_id: str, reason: str, *, actor: str = "buyer") -> Order:
         order = await self.orders.get(order_id)
         if order.fulfillment_status == FulfillmentStatus.CANCELLED:
             return order
@@ -124,7 +124,7 @@ class FinanceService:
             reward = self.rewards.from_metadata(order.metadata["rewards"])
             if not reward.consumption_id:
                 await self.rewards.release(reward)
-        order.transition(FulfillmentStatus.CANCELLED, reason=reason, actor="buyer")
+        order.transition(FulfillmentStatus.CANCELLED, reason=reason, actor=actor)
         order.payment_status = PaymentStatus.REFUND_PENDING
         if self.products:
             for line in order.metadata.get("lines", []):
@@ -143,7 +143,27 @@ class FinanceService:
         return order
 
     async def expire_seller_confirmation(self, order_id: str) -> Order:
-        return await self.cancel(order_id, "seller_unresponsive")
+        return await self.cancel(order_id, "seller_unresponsive", actor="system")
+
+    async def expire_overdue_seller_confirmations(self, now: datetime | None = None, limit: int = 100) -> int:
+        """Cancel and refund paid orders the seller did not confirm before their deadline."""
+        now = now or datetime.now(UTC)
+        expired = 0
+        for order in await self.orders.repository.list_by_fulfillment_status(FulfillmentStatus.TO_CONFIRM, limit):
+            try:
+                deadline = datetime.fromisoformat(order.seller_confirmation_deadline or "")
+            except ValueError:
+                continue
+            if deadline.tzinfo is None:
+                deadline = deadline.replace(tzinfo=UTC)
+            if now < deadline:
+                continue
+            try:
+                await self.expire_seller_confirmation(order.id)
+                expired += 1
+            except Exception:
+                logger.exception("Seller confirmation expiry failed", extra={"order_id": order.id})
+        return expired
 
     async def open_claim(
         self,
