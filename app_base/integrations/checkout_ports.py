@@ -1,3 +1,5 @@
+import httpx
+
 from app_base.integrations.diddipay import DiddiPayAdapter
 from app_base.integrations.diddisend import DiddiSendAdapter
 from app_base.shared_kernel.contracts.payments import PaymentIntentCommand, require_customer_phone
@@ -6,6 +8,25 @@ from app_base.shared_kernel.contracts.payments import PaymentIntentCommand, requ
 class DiddiPayPaymentIntentPort:
     def __init__(self, adapter: DiddiPayAdapter):
         self.adapter = adapter
+
+    async def cancel_unpaid(self, payment_intent_id: str, idempotency_key: str) -> str:
+        try:
+            await self.adapter.cancel_payment_intent(payment_intent_id, idempotency_key)
+            return "cancelled"
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if status == 404:
+                return "gone"
+            if status != 409:
+                raise
+        # 409: DiddiPay refuses (already paid, failed, cancelled, or the customer is approving).
+        intent = await self.adapter.get_payment_intent(payment_intent_id)
+        state = str(intent.get("status", "")).lower()
+        if state in {"cancelled", "failed"}:
+            return state
+        if state in {"succeeded", "partially_refunded", "refunded"}:
+            return "paid"
+        return "busy"
 
     async def create(self, checkout_id: str, amount_minor: int, idempotency_key: str) -> dict:
         # Legacy callers must not silently create a mobile-money intent without a phone.

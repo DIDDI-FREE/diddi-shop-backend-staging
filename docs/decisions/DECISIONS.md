@@ -994,6 +994,34 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Agent (à valider) ; ticket 253.
 - Impact : finance, orders (liste par statut de paiement), adaptateur DiddiPay, lifespan.
   Premier travail de fond lancé par l'API : à surveiller au déploiement.
+
+### D-079 — Échec de paiement : stock rendu, retry refusé sur commande annulée (ticket coord 245)
+- Date : 2026-12-03
+- Phase / sous-lot : ticket 245
+- Décision : sur `payment.failed`, le stock des commandes annulées est rendu
+  (clé idempotente par commande et produit). `POST /v1/checkouts/{id}/retry`
+  répond 409 si une commande du checkout est `CANCELLED`.
+- Pourquoi : le stock restait bloqué, et un retry ouvrait un paiement sur une
+  commande annulée (un paiement réussi aurait bloqué l'argent).
+- Alternatives écartées : ressusciter la commande (CANCELLED est terminal, le
+  stock peut manquer, la réservation Rewards est déjà libérée).
+- Source : Agent (à valider) ; ticket 245. Réversible.
+- Impact : checkout, commandes, stock. Les anciens checkouts dont la commande
+  est restée `PAYMENT_PENDING` gardent le retry.
+
+### D-085 — Expiration des commandes non payées et paiement tardif (travail de fond B)
+- Date : 2026-12-03
+- Phase / sous-lot : travail de fond manquant, lot B
+- Décision : traiter `payment.cancelled` comme `payment.failed` ; une boucle (60 s) annule
+  l'intent DiddiPay puis les commandes `PAYMENT_PENDING` de plus de 30 min
+  (`UNPAID_ORDER_EXPIRY_MINUTES`) ; un `payment.succeeded` sur commande annulée passe à
+  `REFUND_PENDING` (remboursé par la boucle du ticket 253) et ne la rouvre pas.
+- Pourquoi : le stock restait réservé pour toujours, `payment.cancelled` était ignoré, et DiddiPay
+  peut rouvrir un paiement annulé s'il aboutit tard (ticket DiddiPay 226).
+- Alternatives écartées : annuler localement sans demander à DiddiPay (risque de paiement
+  tardif sur commande annulée) ; rouvrir la commande annulée ; délai codé en dur.
+- Source : Agent (à valider) ; délai de 30 min proposé, non confirmé.
+- Impact : orders, checkout (service d'expiration), adaptateur DiddiPay, lifespan, workers.
 ### D-082 — Écarts de contrat mineurs alignés (ticket coord 250)
 - Date : 2026-12-03
 - Phase / sous-lot : ticket 250

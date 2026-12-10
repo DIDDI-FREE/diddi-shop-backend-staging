@@ -20,7 +20,7 @@ from app_base.modules.catalog.domain import Product, ProductStatus
 from app_base.modules.checkout.domain import Checkout
 from app_base.modules.claims.domain import Claim
 from app_base.modules.delivery.domain import DeliveryProjection
-from app_base.modules.orders.domain.entities import Order, PaymentStatus
+from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 from app_base.modules.shops.domain import Shop
 from app_base.shared_kernel.money import normalize_money_tree
 
@@ -225,6 +225,13 @@ class SqlOrderRepository:
         async with self.factory() as session:
             result = await session.execute(
                 select(OrderRecord).where(OrderRecord.payment_status == status.value).limit(limit)
+            )
+            return [Order(**_load(row.payload)) for row in result.scalars()]
+
+    async def list_by_fulfillment_status(self, status: FulfillmentStatus, limit: int) -> list[Order]:
+        async with self.factory() as session:
+            result = await session.execute(
+                select(OrderRecord).where(OrderRecord.fulfillment_status == status.value).limit(limit)
             )
             return [Order(**_load(row.payload)) for row in result.scalars()]
 

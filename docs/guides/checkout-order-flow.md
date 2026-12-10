@@ -95,3 +95,41 @@ Les événements DiddiPay et DiddiSend sont reçus par webhook signé, dédupliq
 par l’inbox puis appliqués à la commande. L’ordre d’arrivée d’un événement
 externe ne doit pas autoriser une transition illégale ; dans ce cas, l’état est
 mis en attente/réconciliation et l’incident est audité.
+
+## Paiement échoué : bouton « Réessayer » côté frontend
+
+Quand le paiement échoue, DiddiShop annule la commande et rend le stock
+(`payment_failed`). `POST /v1/checkouts/{id}/retry` répond alors `409` : il ne
+sert plus que pour d'anciens checkouts dont la commande est restée en attente.
+
+Le frontend peut quand même afficher « Réessayer » :
+
+1. garder en mémoire l'adresse, le destinataire, le téléphone et le moyen de
+   paiement saisis ;
+2. au clic, revenir à l'écran de choix du moyen de paiement, champs préremplis ;
+3. à la validation, appeler `POST /v1/checkouts` avec une **nouvelle**
+   `Idempotency-Key`. Le panier n'est pas vidé par un checkout échoué : le stock
+   est réservé de nouveau (409 si le produit n'est plus disponible) et la
+   remise Rewards est recalculée.
+
+Aucun changement backend n'est nécessaire (ticket 245).
+
+## Commande jamais payée : expiration
+
+Une commande `PAYMENT_PENDING` plus ancienne que `UNPAID_ORDER_EXPIRY_MINUTES` (défaut 30,
+`0` = jamais) est annulée par une boucle de fond (toutes les `EXPIRY_SWEEP_INTERVAL_SECONDS`,
+défaut 60, `0` coupe les boucles d'expiration) :
+
+1. DiddiShop demande à DiddiPay d'annuler l'intent (`POST /payment-intents/{id}/cancel`) ;
+2. si DiddiPay accepte (ou ne connaît plus l'intent, ou l'intent est déjà `failed`/`cancelled`),
+   les commandes sont annulées, le stock est rendu, la réservation Rewards est libérée et le
+   checkout passe à `payment_failed` ;
+3. si le client est en train de valider (`busy`), rien n'est fait, le prochain passage réessaie ;
+4. si l'intent est en fait payé (callback manqué), la commande est confirmée comme par un
+   `payment.succeeded`.
+
+L'événement `payment.cancelled` de DiddiPay a le même effet qu'un `payment.failed`.
+Un paiement qui aboutit après l'annulation (`payment.succeeded` sur une commande `CANCELLED`)
+n'est jamais retenu : la commande passe à `REFUND_PENDING` et la boucle de remboursement
+rembourse le client ; le checkout reste `payment_failed`.
+

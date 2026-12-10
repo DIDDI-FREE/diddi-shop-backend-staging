@@ -33,6 +33,7 @@ from app_base.modules.cart.infra import InMemoryCartRepository
 from app_base.modules.catalog.application import CatalogService
 from app_base.modules.catalog.infra import InMemoryProductRepository
 from app_base.modules.checkout.application.checkout_service import CheckoutApplicationService
+from app_base.modules.checkout.application.expiry import UnpaidOrderExpiryService
 from app_base.modules.checkout.infra import InMemoryCheckoutRepository
 from app_base.modules.claims.infra import InMemoryClaimRepository
 from app_base.modules.comms.application import CommunicationService
@@ -46,6 +47,7 @@ from app_base.modules.shops.application import ShopService
 from app_base.modules.shops.infra import InMemoryShopRepository
 from app_base.modules.support.application import SupportContextService
 from app_base.workers.in_memory_inbox import InMemoryProcessedEvents
+from app_base.workers.periodic import run_periodically
 from app_base.workers.refund_reconciliation import run_refund_reconciliation
 
 
@@ -149,19 +151,28 @@ async def lifespan(app: FastAPI):
         app.state.audit_service,
         app.state.delivery_repository,
     )
-    reconciliation = None
+    background: list[asyncio.Task] = []
     try:
-        interval = app.state.settings.refund_reconciliation_interval_seconds
-        if interval > 0 and app.state.settings.environment != "development":
-            reconciliation = asyncio.create_task(
-                run_refund_reconciliation(app.state.finance_service, interval)
-            )
+        settings = app.state.settings
+        if settings.environment != "development":
+            if settings.refund_reconciliation_interval_seconds > 0:
+                background.append(asyncio.create_task(run_refund_reconciliation(
+                    app.state.finance_service, settings.refund_reconciliation_interval_seconds)))
+            if settings.expiry_sweep_interval_seconds > 0 and settings.unpaid_order_expiry_minutes > 0:
+                expiry = UnpaidOrderExpiryService(
+                    app.state.order_repository, app.state.checkout_service, app.state.order_service,
+                    DiddiPayPaymentIntentPort(app.state.integrations.diddipay),
+                    settings.unpaid_order_expiry_minutes,
+                )
+                background.append(asyncio.create_task(run_periodically(
+                    "expire-unpaid-orders", expiry.expire_unpaid, settings.expiry_sweep_interval_seconds)))
         yield
     finally:
-        if reconciliation is not None:
-            reconciliation.cancel()
+        for task in background:
+            task.cancel()
+        for task in background:
             with contextlib.suppress(asyncio.CancelledError):
-                await reconciliation
+                await task
         app.state.telemetry.shutdown()
         await app.state.redis.aclose()
         await app.state.db_engine.dispose()

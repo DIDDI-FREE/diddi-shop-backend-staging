@@ -1,4 +1,4 @@
-from app_base.modules.orders.domain.entities import Order, PaymentStatus
+from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
 
 
 class InMemoryOrderRepository:
@@ -21,3 +21,6 @@ class InMemoryOrderRepository:
 
     async def list_by_payment_status(self, status: PaymentStatus, limit: int) -> list[Order]:
         return [order for order in self._orders.values() if order.payment_status == status][:limit]
+
+    async def list_by_fulfillment_status(self, status: FulfillmentStatus, limit: int) -> list[Order]:
+        return [order for order in self._orders.values() if order.fulfillment_status == status][:limit]

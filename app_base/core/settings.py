@@ -158,6 +158,10 @@ class Settings(BaseSettings):
     claim_window_hours: int = 72
     # 0 turns the refund read-back loop off (ticket 253).
     refund_reconciliation_interval_seconds: int = 60
+    # Orders still unpaid after this many minutes are cancelled (stock back). 0 = never.
+    unpaid_order_expiry_minutes: int = 30
+    # Period of the expiry sweep, in seconds. 0 turns the expiry jobs off.
+    expiry_sweep_interval_seconds: int = 60
     seller_release_delay_hours: int = 72
     seller_release_enabled: bool = False
     seller_commission_bps: int = 1000
