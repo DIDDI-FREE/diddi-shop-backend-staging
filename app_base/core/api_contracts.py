@@ -44,6 +44,7 @@ class ProductResponse(BaseModel):
 
 class ProductListResponse(BaseModel):
     items: list[ProductResponse]
+    next_cursor: str | None = None
 
 
 class ShopResponse(BaseModel):

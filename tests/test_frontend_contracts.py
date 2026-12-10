@@ -36,11 +36,10 @@ async def test_frontend_catalog_search_update_and_photo_contract():
     assert [item.id for item in listed] == [product.id]
     updated = await catalog.update("seller-1", product.id, price_minor=3000, stock=5)
     assert product_response(updated)["price_minor"] == 3000
-    await catalog.add_photo("seller-1", product.id, "file-1")
-    assert product_response(updated)["photo_file_ids"] == ["file-1"]
-
     session = await catalog.create_photo_upload_session("seller-1", product.id, "book.jpg", "image/jpeg", 100)
     assert session["upload"]["purpose"] == "diddishop_product_image"
+    await catalog.add_photo("seller-1", product.id, "file-1")
+    assert product_response(updated)["photo_file_ids"] == ["file-1"]
 
 
 @pytest.mark.asyncio
