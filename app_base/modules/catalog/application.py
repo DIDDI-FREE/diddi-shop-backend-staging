@@ -3,6 +3,7 @@ from uuid import uuid4
 from app_base.core.errors import ConflictError, NotFoundError
 from app_base.modules.catalog.domain import (
     ALLOWED_PRODUCT_IMAGE_MIME_TYPES,
+    MAX_PENDING_PHOTO_UPLOADS,
     MAX_PRODUCT_PHOTOS,
     Product,
     ProductRepository,
@@ -147,6 +148,11 @@ class CatalogService:
             raise ConflictError("product ownership invalid")
         if self.files is None:
             raise ConflictError("DiddiFiles is not configured")
+        # DiddiFiles knows only DiddiShop's technical identity, not the seller:
+        # only a file whose upload session was issued for this very product may
+        # be attached, never another seller's file.
+        if file_id not in product.photo_file_ids and file_id not in product.pending_photo_file_ids:
+            raise ConflictError("file was not uploaded for this product")
         if len(product.photo_file_ids) >= MAX_PRODUCT_PHOTOS and file_id not in product.photo_file_ids:
             raise ConflictError(f"a product cannot have more than {MAX_PRODUCT_PHOTOS} photos")
         await self.files.confirm_upload(file_id)
@@ -159,7 +165,9 @@ class CatalogService:
             raise ConflictError("product image is not confirmed")
         if file_id not in product.photo_file_ids:
             product.photo_file_ids.append(file_id)
-            await self.repository.save(product)
+        if file_id in product.pending_photo_file_ids:
+            product.pending_photo_file_ids.remove(file_id)
+        await self.repository.save(product)
         return product
 
     async def create_photo_upload_session(
@@ -176,7 +184,7 @@ class CatalogService:
             raise ConflictError("product ownership invalid")
         if self.files is None:
             raise ConflictError("DiddiFiles is not configured")
-        return await self.files.create_upload_session({
+        session = await self.files.create_upload_session({
             "filename": filename,
             "mime_type": content_type,
             "size_bytes": size_bytes,
@@ -184,6 +192,12 @@ class CatalogService:
             "purpose": "diddishop_product_image",
             "metadata": {"product_id": product_id},
         })
+        file_id = str(session.get("file_id") or "")
+        if file_id and file_id not in product.pending_photo_file_ids:
+            product.pending_photo_file_ids.append(file_id)
+            del product.pending_photo_file_ids[:-MAX_PENDING_PHOTO_UPLOADS]
+            await self.repository.save(product)
+        return session
 
     async def photo_urls(self, product: Product) -> list[str]:
         if self.files is None:

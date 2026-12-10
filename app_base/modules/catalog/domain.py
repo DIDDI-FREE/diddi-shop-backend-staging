@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
@@ -25,6 +25,8 @@ PRODUCT_CATEGORIES: tuple[tuple[str, str], ...] = (
 )
 
 MAX_PRODUCT_PHOTOS = 8
+# Upload sessions kept per product while waiting for the photo to be attached.
+MAX_PENDING_PHOTO_UPLOADS = 16
 ALLOWED_PRODUCT_IMAGE_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 
 
@@ -40,6 +42,8 @@ class Product:
     category: str
     photo_file_ids: list[str]
     status: ProductStatus = ProductStatus.DRAFT
+    # File ids DiddiFiles issued for this product's upload sessions, not yet attached.
+    pending_photo_file_ids: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         require_xof(self.currency)
