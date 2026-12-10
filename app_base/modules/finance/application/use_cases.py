@@ -86,6 +86,44 @@ class FinanceService:
             return await self._settle_refund(order.id, amount, (refund or {}).get("refund_id"))
         return order
 
+    async def handle_refund_event(self, order_ids: list[str], event_type: str, data: dict) -> int:
+        """DiddiPay's refund result for one of these orders (ticket 279). Returns orders settled.
+
+        `diddipay.refund.succeeded.v1` is the same transition as a `payment.refunded` callback;
+        `...failed.v1` leaves the order in REFUND_PENDING and marks it for support (money is NOT back);
+        `...unknown.v1` is not a result (a final succeeded or failed follows) and is ignored.
+        The refund is matched by its id, or, before the id was stored, by the amount asked on an order
+        still waiting; if it is still ambiguous nothing is guessed: the read-back loop (253) settles it.
+        """
+        outcome = event_type.removeprefix("diddipay.refund.").removesuffix(".v1")
+        if outcome not in {"succeeded", "failed"}:
+            return 0
+        refund_id = str(data.get("refund_id") or "")
+        amount = ceil_xof(data.get("amount") or 0)
+        orders = [await self.orders.get(order_id) for order_id in order_ids]
+        matches = [o for o in orders if refund_id and o.metadata.get("refund_id") == refund_id]
+        if not matches:
+            matches = [
+                o for o in orders
+                if o.payment_status == PaymentStatus.REFUND_PENDING and not o.metadata.get("refund_id")
+                and o.metadata.get("refund_expected_minor") == amount
+            ]
+        if len(matches) != 1:
+            logger.warning("refund.event_unmatched", extra={"refund_id": refund_id, "candidates": len(matches)})
+            return 0
+        order = matches[0]
+        if outcome == "failed":
+            order.metadata["refund_failed"] = {"refund_id": refund_id, "provider_status": data.get("provider_status")}
+            await self.orders.repository.save(order)
+            logger.error("refund.failed", extra={"order_id": order.id, "refund_id": refund_id})
+            return 0
+        if order.payment_status in {PaymentStatus.REFUNDED, PaymentStatus.PARTIALLY_REFUNDED} and (
+            order.metadata.get("refund_id") == refund_id
+        ):
+            return 0  # this refund was already settled (by the loop, or by a replayed event)
+        await self._settle_refund(order.id, amount, refund_id)
+        return 1
+
     async def reconcile_pending_refunds(self, limit: int = 100) -> int:
         """Finish orders left in REFUND_PENDING (ticket 253).
 

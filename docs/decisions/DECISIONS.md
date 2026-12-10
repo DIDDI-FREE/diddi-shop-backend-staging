@@ -1312,3 +1312,19 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Agent (à valider) ; ticket 249.
 - Impact : catalogue. Un fichier téléversé avant ce correctif et pas encore
   attaché doit être renvoyé via une nouvelle upload-session.
+
+### D-094 — Résultat des remboursements : événements `diddipay.refund.*.v1` (ticket coord 279)
+- Date : 2026-12-09
+- Phase / sous-lot : ticket 279 (suite des tickets 253 et 278)
+- Décision : le webhook DiddiPay traite `diddipay.refund.succeeded.v1` (règle la commande comme un
+  `payment.refunded`), `...failed.v1` (la commande reste `REFUND_PENDING`, marquée `metadata.refund_failed`,
+  log `refund.failed`) et ignore `...unknown.v1`. Le remboursement est reconnu par son `refund_id`, sinon par
+  le montant demandé sur une commande en attente sans `refund_id` ; en cas d'ambiguïté rien n'est deviné. Un
+  événement rejoué est sans effet. La boucle de relecture de 60 s (D-084) reste le filet de sécurité.
+- Pourquoi : D-084 supposait que DiddiPay n'envoyait aucun résultat ; il l'envoie déjà, sous d'autres noms
+  (ticket 279, vérifié par DiddiPay sur son staging : 8 remboursements, 8 événements livrés puis ignorés).
+- Alternatives écartées : obtenir `payment.refunded` de DiddiPay (deux noms pour un même fait, Go et Send
+  dépendent des noms actuels) ; demander `refunded_amount` dans l'événement (non nécessaire).
+- Source : Utilisateur (suivi des tickets) ; Agent (à valider) pour la reconnaissance par montant.
+- Impact : finance (`handle_refund_event`), webhook DiddiPay, guide remboursements. Remplace en partie D-084
+  (« DiddiPay n'envoie pas de callback de résultat »).
