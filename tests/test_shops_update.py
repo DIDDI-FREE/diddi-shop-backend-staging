@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app_base.core.errors import ConflictError
+from app_base.core.errors import ForbiddenError
 from app_base.modules.shops.application import ShopService
 from app_base.modules.shops.infra import InMemoryShopRepository
 from app_base.modules.shops.presentation import UpdateShopRequest
@@ -34,7 +34,7 @@ async def test_shop_update_rejects_non_owner():
     service = ShopService(repository)
     shop = await service.create("seller-1", "Shop", "Address", 3.8, 11.5)
 
-    with pytest.raises(ConflictError, match="shop does not belong to actor"):
+    with pytest.raises(ForbiddenError, match="shop does not belong to actor"):
         await service.update(shop.id, "seller-2", name="Hijacked")
 
 
