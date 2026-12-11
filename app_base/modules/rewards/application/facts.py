@@ -107,6 +107,24 @@ class RewardFactReporter:
         await self.store.add(RewardFactRecord(payload["fact_id"], payload))
 
 
+def describe_failure(exc: BaseException) -> str:
+    """What to store as the reason: the exception, its message, and the chain of causes (type and HTTP status only).
+
+    The bare class name ("RuntimeError") hid that Shop could not get a DiddiFreeID token for Rewards. Causes are
+    reduced to a type and a status so that no URL or body ends up in the table.
+    """
+    text = type(exc).__name__ + (f": {exc}" if str(exc) else "")
+    causes = []
+    cause = exc.__cause__ or exc.__context__
+    while cause is not None and len(causes) < 3:
+        status = getattr(getattr(cause, "response", None), "status_code", None)
+        causes.append(type(cause).__name__ + (f" {status}" if status else ""))
+        cause = cause.__cause__ or cause.__context__
+    if causes:
+        text += " <- " + " <- ".join(causes)
+    return text[:500]
+
+
 class RewardFactSender:
     """Sends queued facts. Rewards down, slow or missing a scope: retry later, never drop."""
 
@@ -134,7 +152,7 @@ class RewardFactSender:
                 await self._retry(record, f"HTTP {status}", attempts)
                 continue
             except Exception as exc:
-                await self._retry(record, type(exc).__name__, attempts)
+                await self._retry(record, describe_failure(exc), attempts)
                 continue
             await self.store.mark_delivered(record.fact_id)
             sent += 1

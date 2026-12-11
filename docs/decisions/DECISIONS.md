@@ -1451,3 +1451,16 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   boutique dépasse quelques milliers de commandes.
 - Vérifié : 512 tests, ruff propre. Non vérifié : performance sur de gros volumes, PostgreSQL réel (tests en mémoire).
 
+
+### D-103 — La raison d'un échec d'envoi à Rewards nomme la cause
+- Date : 2026-12-11
+- Phase / sous-lot : mise en service des faits Rewards
+- Décision : `last_error` d'un fait en attente ne contient plus seulement le nom de la classe (`RuntimeError`) : il contient
+  la classe, son message et la chaîne des causes réduites à un type et un statut HTTP (`RuntimeError: Unable to acquire
+  DiddiFreeID token for diddirewards <- HTTPStatusError 401`). Ni URL ni corps de réponse ne sont stockés.
+- Pourquoi : sur staging, un fait est resté 163 tentatives en `pending` ; la table ne disait pas que Shop n'obtenait pas
+  de jeton DiddiFreeID pour Rewards, il a fallu lire le code.
+- Alternatives écartées : stocker `str(exc)` brut (peut contenir une URL) ; ne rien changer et lire les logs.
+- Source : Utilisateur (demande de correctif après la vérification de staging) ; Agent.
+- Impact : `app_base/modules/rewards/application/facts.py`, `tests/test_rewards_facts.py`. Aucune migration : la colonne est déjà `Text`.
+- Vérifié : ruff propre, 513 tests passés, 2 ignorés. Non vérifié : sur staging.
