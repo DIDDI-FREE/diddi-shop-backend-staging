@@ -16,7 +16,7 @@ DiddiShop is the marketplace backend: shops, catalogue, cart, checkout, orders, 
 | `/v1/shops` (create, `mine`, update, read) | user JWT (shop owner); `GET /v1/shops/{id}` public | none found (see Open questions) | `modules/shops/presentation/router.py` |
 | `/v1/catalog/*` (categories, products, photos, publish, pause, retire) | public reads; seller writes need a user JWT | none found | `modules/catalog/presentation/router.py` |
 | `/v1/cart`, `/v1/checkouts` (quote, create, retry, read) | user JWT (buyer) | none found | `modules/cart/`, `modules/checkout/presentation/router.py` |
-| `/v1/orders` (list, `seller/to-confirm`, read, confirm, ready, transitions) | user JWT (buyer or the shop owner) | none found | `modules/orders/presentation/router.py` |
+| `/v1/orders` (list, `seller/to-confirm`, read, confirm, ready, transitions); `/v1/seller/shops/{shop_id}/orders` (the owner's list by status) | user JWT (buyer or the shop owner) | none found | `modules/orders/presentation/router.py` |
 | `/v1/claims/*`, `/v1/deliveries/orders/{id}` | user JWT; claim decision is for an operator | none found | `modules/claims/`, `modules/delivery/presentation/router.py` |
 | `GET /v1/campaigns/active` | none (public). **A stub**: always answers `{"items": [], "source": "diddirewards", "mode": "projection_not_configured"}` | none found | `modules/campaigns/presentation/router.py` |
 | `/v1/seller/shops/{shop_id}/wallet` and `/wallet/entries`, `/wallet/beneficiary`, `/wallet/withdrawal-quotes`, `/wallet/withdrawals[/{id}]` | user JWT, **only the shop owner** (409 `CONFLICT` otherwise) | none found: no screen exists yet | `modules/wallet/presentation/router.py` |

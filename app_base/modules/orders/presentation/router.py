@@ -10,6 +10,7 @@ from app_base.modules.orders.application.services import OrderService
 from app_base.modules.orders.domain.entities import FulfillmentStatus
 
 router = APIRouter(prefix="/v1/orders", tags=["orders"])
+seller_router = APIRouter(prefix="/v1/seller/shops/{shop_id}/orders", tags=["orders"])
 
 
 def _cursor_for(order: dict) -> str:
@@ -88,6 +89,34 @@ async def list_orders_to_confirm(
             for order in await service.list_for_shop(shop.id, status=FulfillmentStatus.TO_CONFIRM)
         )
     return {"items": orders}
+
+
+@seller_router.get("", response_model=OrderListResponse)
+async def list_shop_orders(
+    shop_id: str,
+    request: Request,
+    status: list[FulfillmentStatus] | None = Query(default=None, description="keep only these statuses (repeat the parameter)"),
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None),
+    actor: Actor = Depends(current_actor),
+    service: OrderService = Depends(get_order_service),
+):
+    """The shop owner's orders, newest first, with their share on each. Same cursor as the buyer's list."""
+    shop = await request.app.state.shop_service.get(shop_id)
+    if actor.subject != shop.owner_id:
+        raise HTTPException(status_code=403, detail="seller access required")
+    wanted = set(status or [])
+    orders = [
+        order_response(order, seller_view=True)
+        for order in await service.list_for_shop(shop_id)
+        if not wanted or order.fulfillment_status in wanted
+    ]
+    orders.sort(key=lambda item: (item["created_at"], item["id"]), reverse=True)
+    if cursor is not None:
+        cursor_created_at, cursor_id = _decode_cursor(cursor)
+        orders = [item for item in orders if (item["created_at"], item["id"]) < (cursor_created_at, cursor_id)]
+    page = orders[:limit]
+    return {"items": page, "next_cursor": _cursor_for(page[-1]) if len(orders) > limit else None}
 
 
 @router.get("/{order_id}", response_model=OrderResponse)
