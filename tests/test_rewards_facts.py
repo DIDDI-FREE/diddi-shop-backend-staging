@@ -41,7 +41,7 @@ async def test_a_delivered_order_is_reported_paid_with_the_amount_before_discoun
     service, store, _order = await _setup(discount=500, reserved=True)
     await service.transition("o1", FulfillmentStatus.DELIVERED, "delivery.delivered", "diddisend")
     fact = _payloads(store)["diddishop:order.paid:o1"]
-    assert fact["schema_version"] == 1 and fact["type"] == "order.paid"
+    assert fact["schema_version"] == "1" and fact["type"] == "order.paid"
     assert fact["customer_id"] == "buyer-1" and fact["professional_id"] == "seller-1"
     assert fact["amount_minor"] == 5000 and fact["discount_minor"] == 500
     assert fact["payment_method"] == "online" and fact["parent"] is None

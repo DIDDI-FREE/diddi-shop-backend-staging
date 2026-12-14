@@ -19,7 +19,7 @@ from app_base.shared_kernel.money import ceil_xof
 logger = logging.getLogger("diddi_shop.rewards_facts")
 
 SERVICE = "diddishop"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = "1"  # text, not a number: Rewards answers 422 otherwise (facts protocol)
 PAID_FLAG = "rewards_fact_paid"
 # A 4xx other than these means the caller is wrong: never resend (protocol, section 3).
 # 401/403 are a missing scope or token: fixed by configuration, so the fact must wait.
