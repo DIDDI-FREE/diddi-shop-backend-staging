@@ -1474,3 +1474,16 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Alternatives écartées : convertir dans le dépôt SQL seulement (le domaine accepterait encore des textes).
 - Source : Testeur (ticket 581) ; Agent pour la cause.
 - Impact : `app_base/modules/claims/domain/entities.py`, `tests/test_claim_persistence.py`. Aucune migration.
+
+## D-105 — `schema_version` des faits Rewards en texte, et renvoi des faits refusés
+
+- Date : 2026-12-14
+- Phase / sous-lot : correctif Rewards sur staging (ticket 592)
+- Décision : Shop envoie `schema_version: "1"`. La migration `0006` convertit les faits encore en attente et remet en file
+  ceux que Rewards a refusés en 422.
+- Pourquoi : le protocole demande un texte ; Shop envoyait un nombre et les 10 faits du staging ont été refusés. Le 401
+  les empêchait jusque-là d'atteindre la validation. Un fait `failed` n'est jamais renvoyé, et le même `fact_id` ne peut
+  pas être remis en file par le code.
+- Alternatives écartées : corriger la base à la main (non reproductible sur les autres environnements).
+- Source : Agent.
+- Impact : `app_base/modules/rewards/application/facts.py`, `alembic/versions/0006_requeue_refused_rewards_facts.py`.
