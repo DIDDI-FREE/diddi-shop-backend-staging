@@ -7,7 +7,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0006_requeue_refused_rewards_facts"
+revision = "0006_requeue_rewards_facts"
 down_revision = "0005_rewards_fact_outbox"
 branch_labels = None
 depends_on = None

@@ -1486,4 +1486,7 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   pas être remis en file par le code.
 - Alternatives écartées : corriger la base à la main (non reproductible sur les autres environnements).
 - Source : Agent.
-- Impact : `app_base/modules/rewards/application/facts.py`, `alembic/versions/0006_requeue_refused_rewards_facts.py`.
+- Impact : `app_base/modules/rewards/application/facts.py`, `alembic/versions/0006_requeue_rewards_facts.py`.
+
+- Suite (2026-12-14) : le premier identifiant de la migration dépassait les 32 caractères de `alembic_version` et a
+  empêché l'API de démarrer sur staging. Identifiant raccourci ; `tests/test_migration_revision_ids.py` borne la longueur.
