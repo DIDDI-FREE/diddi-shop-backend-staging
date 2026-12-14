@@ -241,3 +241,23 @@ async def test_the_sql_store_queues_once_retries_and_purges():
     assert await store.pending() == []
     assert await store.purge_delivered(datetime.now(UTC) + timedelta(days=1)) == 1
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_the_stored_reason_names_the_cause_not_only_the_class():
+    store = await _queued()
+    try:
+        try:
+            raise httpx.HTTPStatusError(
+                "401 for url https://id.example/auth?secret=hidden",
+                request=httpx.Request("POST", "https://id.example/auth"),
+                response=httpx.Response(401),
+            )
+        except httpx.HTTPError as inner:
+            raise RuntimeError("Unable to acquire DiddiFreeID token for diddirewards") from inner
+    except RuntimeError as failure:
+        error = failure
+    await RewardFactSender(store, Rewards(error)).run_once()
+    reason = store.records["diddishop:order.paid:o1"].last_error
+    assert reason == "RuntimeError: Unable to acquire DiddiFreeID token for diddirewards <- HTTPStatusError 401"
+    assert "secret" not in reason and "https" not in reason
