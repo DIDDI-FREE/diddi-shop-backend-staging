@@ -1464,3 +1464,13 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Utilisateur (demande de correctif après la vérification de staging) ; Agent.
 - Impact : `app_base/modules/rewards/application/facts.py`, `tests/test_rewards_facts.py`. Aucune migration : la colonne est déjà `Text`.
 - Vérifié : ruff propre, 513 tests passés, 2 ignorés. Non vérifié : sur staging.
+
+### D-104 — Une réclamation relue de la base retrouve ses types (ticket 581)
+- Date : 2026-12-14
+- Phase / sous-lot : correctif des réclamations sur staging
+- Décision : `Claim.__post_init__` reconstruit le statut, la décision et les dates à partir du texte stocké, comme `Order`.
+- Pourquoi : lue depuis PostgreSQL, la réclamation gardait des textes. La lecture répondait 500, et la décision échouait à
+  l'enregistrement, après l'appel de remboursement à DiddiPay. Les tests utilisaient le dépôt en mémoire et ne le voyaient pas.
+- Alternatives écartées : convertir dans le dépôt SQL seulement (le domaine accepterait encore des textes).
+- Source : Testeur (ticket 581) ; Agent pour la cause.
+- Impact : `app_base/modules/claims/domain/entities.py`, `tests/test_claim_persistence.py`. Aucune migration.
