@@ -35,6 +35,16 @@ class Claim:
     refund_reference_masked: str | None = None
     refunded_at: datetime | None = None
 
+    def __post_init__(self) -> None:
+        # JSON stores strings; every loaded aggregate must recover its enums and dates (ticket 581).
+        self.status = ClaimStatus(self.status)
+        if self.decision is not None:
+            self.decision = ClaimDecision(self.decision)
+        for name in ("opened_at", "decided_at", "delivered_at", "claim_deadline", "refunded_at"):
+            value = getattr(self, name)
+            if isinstance(value, str):
+                setattr(self, name, datetime.fromisoformat(value))
+
 
 class ClaimRepository:
     async def save(self, claim: Claim) -> None:
