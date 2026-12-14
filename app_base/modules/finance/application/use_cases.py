@@ -224,6 +224,8 @@ class FinanceService:
     ) -> Claim:
         order = await self.orders.get(order_id)
         now = now or datetime.now(UTC)
+        if await self.claims.get_open_for_order(order_id):  # before the status: the claim made it DISPUTED
+            raise ClaimAlreadyOpenError("claim already open")
         if order.fulfillment_status != FulfillmentStatus.DELIVERED:
             raise ConflictError("claim requires delivered order")
         delivered_at = order.metadata.get("delivered_at")
@@ -232,8 +234,6 @@ class FinanceService:
         claim_deadline = delivered_at + timedelta(hours=self.claim_window_hours) if delivered_at else None
         if claim_deadline and now > claim_deadline:
             raise ClaimWindowExpiredError("claim window expired")
-        if await self.claims.get_open_for_order(order_id):
-            raise ClaimAlreadyOpenError("claim already open")
         claim = Claim(
             str(uuid4()), order_id, customer_id, reason, now,
             reason_code=reason_code,

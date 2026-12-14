@@ -29,6 +29,7 @@ class InMemoryIdempotencyStore(IdempotencyPort):
         return self.records.get(key)
 
     async def save(self, record: IdempotencyRecord) -> None:
+        json.dumps(record.response_body)  # refuse what the SQL store could not write
         self.records[record.key] = record
 
 

@@ -62,6 +62,8 @@ async def decide_claim(
     result = await request.app.state.admin_service.decide_claim(
         claim_id, body.decision, body.amount_to_refund, actor.subject, body.reason
     )
-    response_body = claim_response(result)
+    # JSON types only: the SQL idempotency store cannot write a datetime, and failing there answered 500
+    # for a decision already applied (ticket 581).
+    response_body = ClaimResponse.model_validate(claim_response(result)).model_dump(mode="json")
     await store.save(IdempotencyRecord(idempotency_key, request_hash(body_data), 200, response_body))
     return response_body

@@ -1490,3 +1490,15 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 
 - Suite (2026-12-14) : le premier identifiant de la migration dépassait les 32 caractères de `alembic_version` et a
   empêché l'API de démarrer sur staging. Identifiant raccourci ; `tests/test_migration_revision_ids.py` borne la longueur.
+
+## D-106 — Réponses idempotentes en types JSON
+
+- Date : 2026-12-14
+- Phase / sous-lot : ticket 581, retour du testeur
+- Décision : la décision de réclamation met en cache la réponse convertie en types JSON ; le stockage idempotent en
+  mémoire refuse désormais ce que le stockage SQL ne pourrait pas écrire. Une réclamation déjà ouverte répond
+  `CLAIM_ALREADY_OPEN` avant le contrôle du statut de la commande.
+- Pourquoi : les dates faisaient échouer l'écriture après l'application de la décision : 500, puis 409 au renvoi.
+- Alternatives écartées : convertir dans le dépôt SQL (la réponse rejouée différerait de la première).
+- Source : Testeur (ticket 581) ; Agent pour la cause.
+- Impact : `modules/admin/presentation/router.py`, `core/idempotency.py`, `modules/finance/application/use_cases.py`.
