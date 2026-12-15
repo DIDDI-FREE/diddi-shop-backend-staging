@@ -3,7 +3,7 @@
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -37,6 +37,11 @@ class InMemoryRewardFactStore:
     async def mark_failed(self, fact_id: str, error: str, attempts: int) -> None:
         record = self.records[fact_id]
         record.status, record.last_error, record.attempts = "failed", error, attempts
+
+    async def queue_state(self) -> tuple[int, int, datetime | None]:
+        waiting = [r.created_at for r in self.records.values() if r.status == "pending"]
+        failed = sum(r.status == "failed" for r in self.records.values())
+        return len(waiting), failed, min(waiting, default=None)
 
     async def purge_delivered(self, before: datetime) -> int:
         old = [k for k, r in self.records.items() if r.status == "delivered" and (r.delivered_at or before) < before]
@@ -98,6 +103,17 @@ class SqlRewardFactStore:
 
     async def mark_failed(self, fact_id: str, error: str, attempts: int) -> None:
         await self._update(fact_id, status="failed", attempts=attempts, last_error=error[:4000])
+
+    async def queue_state(self) -> tuple[int, int, datetime | None]:
+        async with self.factory() as session:
+            rows = await session.execute(
+                select(RewardFactModel.status, func.count(), func.min(RewardFactModel.created_at))
+                .where(RewardFactModel.status.in_(["pending", "failed"]))
+                .group_by(RewardFactModel.status)
+            )
+            found = {status: (count, oldest) for status, count, oldest in rows}
+        waiting, oldest = found.get("pending", (0, None))
+        return waiting, found.get("failed", (0, None))[0], oldest
 
     async def purge_delivered(self, before: datetime) -> int:
         async with self.factory() as session, session.begin():

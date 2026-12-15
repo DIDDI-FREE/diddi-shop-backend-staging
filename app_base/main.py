@@ -22,6 +22,7 @@ from app_base.modules.checkout.presentation.router import router as checkout_rou
 from app_base.modules.claims.presentation.router import router as claims_router
 from app_base.modules.comms.presentation.router import router as comms_router
 from app_base.modules.delivery.presentation.router import router as delivery_router
+from app_base.modules.observability.presentation.router import metrics_router
 from app_base.modules.observability.presentation.router import router as observability_router
 from app_base.modules.orders.presentation.router import router as orders_router
 from app_base.modules.orders.presentation.router import seller_router as seller_orders_router
@@ -128,6 +129,7 @@ app.include_router(admin_router)
 app.include_router(campaigns_router)
 app.include_router(comms_router)
 app.include_router(observability_router)
+app.include_router(metrics_router)
 app.include_router(rewards_router)
 app.include_router(support_router)
 app.include_router(wallet_router)

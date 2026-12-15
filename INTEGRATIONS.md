@@ -55,6 +55,7 @@ Facts for DiddiRewards are not an event stream: they are sent by HTTP (section 2
 | DiddiSupport (`diddi-support`) | `POST /support/v1/internal/cases`; `GET /support/v1/internal/context/{origin}/{type}/{id}` | Open a support case; read support context | `integrations/diddisupport.py` | `DIDDI_SHOP_DIDDISUPPORT_BASE_URL` | Support actions unavailable |
 | DiddiComms (`diddi-comms`) | `POST /comms/v1/tasks/{owner}/{type}/{id}/conversation` (opens a conversation, **sends no notification**) | Intended: order conversation. **Dead code today: the client is built at start-up but no route or job calls it** | `integrations/diddicomms.py`, `modules/comms/application/use_cases.py` | `DIDDI_SHOP_DIDDICOMMS_BASE_URL` | Nothing: it is never called |
 | DiddiObserve (`diddi-observe`) | OTLP export (logs, traces) | Observability | `core/telemetry.py` | `DIDDI_SHOP_DIDDIOBSERVE_BASE_URL`, `OTEL_*` | Telemetry lost, service unaffected |
+| DiddiObserve (inbound) | `GET /metrics` (Prometheus scrape) | Metrics | `modules/observability/presentation/router.py`, `core/metrics.py` | `METRICS_BEARER_TOKEN` | No metrics in Grafana |
 
 ### Events consumed
 | Stream / topic | Event | From (repo) | Handler (file) |

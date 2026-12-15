@@ -6,10 +6,15 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from app_base.core.metrics import observe_http
 from app_base.core.observability import log_event
 from app_base.core.request_context import RequestContext, set_request_context
 
 logger = logging.getLogger("diddi_shop.api")
+
+
+def _route_template(request: Request) -> str | None:
+    return getattr(request.scope.get("route"), "path", None)
 
 
 class CorrelationMiddleware(BaseHTTPMiddleware):
@@ -21,6 +26,7 @@ class CorrelationMiddleware(BaseHTTPMiddleware):
         try:
             response = await call_next(request)
         except Exception:
+            observe_http(request.method, _route_template(request), 500, monotonic() - started)
             log_event(
                 "http.request",
                 message="request failed",
@@ -36,8 +42,8 @@ class CorrelationMiddleware(BaseHTTPMiddleware):
                 content={"error": "INTERNAL_ERROR", "message": "internal server error"},
                 headers={"X-Request-ID": request_id, "X-Correlation-ID": correlation_id},
             )
-        route = request.scope.get("route")
-        route_template = getattr(route, "path", None) or request.scope.get("path", "unknown")
+        observe_http(request.method, _route_template(request), response.status_code, monotonic() - started)
+        route_template = _route_template(request) or request.scope.get("path", "unknown")
         log_event(
             "http.request",
             message="request completed",
