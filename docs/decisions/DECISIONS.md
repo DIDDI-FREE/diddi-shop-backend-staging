@@ -1616,3 +1616,17 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Demandeur ; Agent.
 - Impact : `modules/shops`, `ShopResponse` (champs privés devenus facultatifs : changement de contrat à annoncer au
   frontend, ticket 599). Aucune migration (les champs sont dans le payload).
+
+## D-116 — Fusion du panier du visiteur à la connexion
+
+- Date : 2026-12-15
+- Phase / sous-lot : visiteurs, étape V3
+- Décision : `POST /v1/cart/merge` garde, pour chaque produit, la plus grande des deux quantités sans dépasser le stock ;
+  un produit digital une seule fois. Une ligne impossible à garder est listée dans `issues`, jamais une erreur. Le panier
+  du visiteur reste sur son appareil (option A) et contient seulement des identifiants et des quantités : les prix viennent
+  toujours de Shop. `anonymous_id` est accepté et sans effet jusqu'à l'étape E3.
+- Pourquoi : « la plus grande » rend la fusion rejouable sans doubler le panier (un renvoi après une coupure réseau).
+- Alternatives écartées : additionner les quantités (un renvoi doublerait) ; panier invité côté serveur (stockage,
+  expiration, abus).
+- Source : Demandeur ; Agent.
+- Impact : `modules/cart`. Aucune migration.

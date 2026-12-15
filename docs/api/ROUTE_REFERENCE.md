@@ -357,6 +357,23 @@ Actifs avec `DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED=true`, sinon 409. `POST .../pro
   `unit_price_minor` et `line_total_minor`. Le frontend ne recalcule pas les
   montants : il affiche les valeurs du backend.
 
+### `POST /v1/cart/merge`
+
+À la connexion : fusionne le panier gardé sur l'appareil du visiteur dans celui du compte. Peut être envoyé plusieurs fois
+sans effet.
+
+- Auth : `JWT`.
+- Corps : `{ "lines": [{ "product_id", "quantity" }], "anonymous_id": "..." }` (50 lignes au plus, quantité 1 à 1000).
+  `anonymous_id` est facultatif (8 à 64 caractères) et sans effet sur la fusion : il servira à relier ce que le visiteur a
+  fait avant de se connecter.
+- Règle : pour chaque produit, on garde la plus grande des deux quantités, sans dépasser le stock. Un produit digital se
+  garde une seule fois.
+- Réponse : `{ "cart": CartResponse, "issues": [{ "product_id", "reason", "available_quantity" }] }`. Une ligne
+  impossible à garder n'est jamais une erreur : elle est listée, le reste est fusionné. `reason` : `not_found`,
+  `unavailable` (produit non publié), `out_of_stock`, `quantity_reduced` (gardé avec `available_quantity`),
+  `already_owned` (produit digital déjà acheté).
+- Erreurs : `VALIDATION_ERROR` (corps invalide), `UNAUTHENTICATED`.
+
 ### `POST /v1/cart/lines`
 
 - Auth : `JWT`.
