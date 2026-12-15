@@ -30,7 +30,9 @@ from app_base.modules.admin.application.use_cases import AdminService
 from app_base.modules.audit.application.use_cases import AuditService
 from app_base.modules.cart.application.use_cases import CartService
 from app_base.modules.cart.infra.repositories import InMemoryCartRepository
+from app_base.modules.catalog.application.documents import DigitalDocumentService
 from app_base.modules.catalog.application.use_cases import CatalogService
+from app_base.modules.catalog.infra.pdf_inspector import PdfiumInspector
 from app_base.modules.catalog.infra.repositories import InMemoryProductRepository
 from app_base.modules.checkout.application.checkout_service import CheckoutApplicationService
 from app_base.modules.checkout.application.expiry import UnpaidOrderExpiryService
@@ -125,6 +127,13 @@ async def lifespan(app: FastAPI):
         app.state.product_repository,
         app.state.shop_repository,
         app.state.integrations.diddifiles,
+        digital_enabled=app.state.settings.digital_products_enabled,
+    )
+    app.state.digital_document_service = DigitalDocumentService(
+        app.state.catalog_service,
+        app.state.integrations.diddifiles,
+        PdfiumInspector(),
+        enabled=app.state.settings.digital_products_enabled,
     )
     app.state.cart_service = CartService(app.state.cart_repository, app.state.product_repository)
     app.state.rewards_service = RewardsService(app.state.integrations.diddirewards)

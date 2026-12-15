@@ -11,10 +11,13 @@ from app_base.core.api_contracts import (
     product_response,
 )
 from app_base.core.auth_deps import Actor, current_actor, optional_actor
+from app_base.modules.catalog.application.documents import DigitalDocumentService
 from app_base.modules.catalog.application.use_cases import CatalogService
 from app_base.modules.catalog.domain.entities import PRODUCT_CATEGORIES
 from app_base.modules.catalog.presentation.schemas import (
+    AttachProductDocumentRequest,
     AttachProductPhotoRequest,
+    CreateDocumentUploadSessionRequest,
     CreatePhotoUploadSessionRequest,
     CreateProductRequest,
     UpdateProductRequest,
@@ -49,6 +52,10 @@ def _page(products: list, limit: int, cursor: str | None) -> tuple[list, str | N
 
 def catalog_service(request: Request) -> CatalogService:
     return request.app.state.catalog_service
+
+
+def document_service(request: Request) -> DigitalDocumentService:
+    return request.app.state.digital_document_service
 
 
 @router.get("/categories", response_model=CategoryListResponse)
@@ -147,6 +154,26 @@ async def attach_product_photo(
     service: CatalogService = Depends(catalog_service),
 ):
     return product_response(await service.add_photo(actor.subject, product_id, body.file_id))
+
+
+@router.post("/products/{product_id}/document/upload-session", response_model=UploadSessionResponse)
+async def create_document_upload_session(
+    product_id: str,
+    body: CreateDocumentUploadSessionRequest,
+    actor: Actor = Depends(current_actor),
+    service: DigitalDocumentService = Depends(document_service),
+):
+    return await service.create_upload_session(actor.subject, product_id, body.filename, body.size_bytes)
+
+
+@router.post("/products/{product_id}/document", response_model=ProductResponse)
+async def attach_product_document(
+    product_id: str,
+    body: AttachProductDocumentRequest,
+    actor: Actor = Depends(current_actor),
+    service: DigitalDocumentService = Depends(document_service),
+):
+    return product_response(await service.attach(actor.subject, product_id, body.file_id))
 
 
 @router.get("/products/{product_id}/photos", response_model=ProductPhotoListResponse)

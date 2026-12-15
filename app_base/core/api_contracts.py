@@ -39,6 +39,8 @@ class ProductResponse(BaseModel):
     stock: int
     category: str
     status: Literal["draft", "published", "paused", "retired"]
+    kind: Literal["physical", "digital"] = "physical"
+    page_count: int | None = None
     photo_file_ids: list[str]
     photo_urls: list[str]
 
@@ -473,6 +475,8 @@ def product_response(product: Product, photo_urls: list[str] | None = None) -> d
         "stock": product.stock,
         "category": product.category,
         "status": product.status.value,
+        "kind": product.kind.value,
+        "page_count": product.document_pages,
         "photo_file_ids": list(product.photo_file_ids),
         "photo_urls": photo_urls or [],
     }

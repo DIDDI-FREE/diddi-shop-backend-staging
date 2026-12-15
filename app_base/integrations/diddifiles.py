@@ -1,3 +1,5 @@
+import httpx
+
 from app_base.integrations.base import ServiceAdapter
 
 
@@ -21,6 +23,20 @@ class DiddiFilesAdapter(ServiceAdapter):
         response = await self.request("POST", f"/v1/files/{file_id}/download-url")
         response.raise_for_status()
         return response.json()["download_url"]
+
+    async def download(self, file_id: str, max_bytes: int) -> bytes:
+        """Read a private file through its short-lived URL, stopping after ``max_bytes + 1``."""
+        url = await self.download_url(file_id)
+        content = bytearray()
+        # The URL is signed: no service token goes to the storage server.
+        async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+            async with client.stream("GET", url) as response:
+                response.raise_for_status()
+                async for chunk in response.aiter_bytes():
+                    content += chunk
+                    if len(content) > max_bytes:
+                        break
+        return bytes(content[: max_bytes + 1])
 
     async def public_or_signed_url(self, file_id: str) -> str:
         response = await self.request("GET", f"/v1/files/{file_id}/public-url")

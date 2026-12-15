@@ -268,6 +268,23 @@ Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/sell
 - Effet : passe le produit à `retired`, état terminal côté catalogue.
 - Réponse : `ProductResponse`.
 
+### Produits digitaux (désactivés par défaut)
+
+Actifs avec `DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED=true`, sinon 409. `POST .../products` accepte `kind: "digital"`
+(sans `stock`). `ProductResponse` porte `kind` et `page_count`, jamais l'identifiant du document.
+
+### `POST /v1/catalog/products/{product_id}/document/upload-session`
+
+- Auth : `JWT vendeur` propriétaire.
+- Corps : `{ "filename", "size_bytes" }` (PDF, 20 Mo au plus).
+- Réponse : `UploadSessionResponse`.
+
+### `POST /v1/catalog/products/{product_id}/document`
+
+- Auth : `JWT vendeur` propriétaire.
+- Corps : `{ "file_id" }`. Shop lit le fichier : PDF sans mot de passe ni protection, 500 pages au plus, sinon 409.
+- Réponse : `ProductResponse`.
+
 ### `POST /v1/catalog/products/{product_id}/photos/upload-session`
 
 - Auth : `JWT vendeur` propriétaire.

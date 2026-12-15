@@ -6,6 +6,7 @@ from app_base.modules.catalog.domain.entities import (
     MAX_PENDING_PHOTO_UPLOADS,
     MAX_PRODUCT_PHOTOS,
     Product,
+    ProductKind,
     ProductRepository,
     ProductStatus,
 )
@@ -14,18 +15,30 @@ from app_base.shared_kernel.money import ceil_xof
 
 
 class CatalogService:
-    def __init__(self, repository: ProductRepository, shops: ShopRepository, files=None):
+    def __init__(
+        self, repository: ProductRepository, shops: ShopRepository, files=None, *, digital_enabled: bool = False
+    ):
         self.repository = repository
         self.shops = shops
         self.files = files
+        self.digital_enabled = digital_enabled
 
-    async def create(self, owner_id: str, shop_id: str, title: str, description: str, price_minor: int, stock: int, category: str, photo_file_ids: list[str]) -> Product:
+    async def create(
+        self, owner_id: str, shop_id: str, title: str, description: str, price_minor: int, stock: int | None,
+        category: str, photo_file_ids: list[str], *, kind: ProductKind = ProductKind.PHYSICAL,
+    ) -> Product:
         price_minor = ceil_xof(price_minor)
         shop = await self.shops.get(shop_id)
         if shop is None or shop.owner_id != owner_id:
             raise ForbiddenError("shop ownership invalid")
         if shop.status != ShopStatus.ACTIVE:
             raise ConflictError("suspended shop cannot publish products")
+        if kind == ProductKind.DIGITAL:
+            if not self.digital_enabled:
+                raise ConflictError("digital products are not available")
+            stock = 0  # no stock: and until the purchase flow exists, nothing can be added to a cart
+        if stock is None:
+            raise ValueError("a physical product needs a stock")
         if price_minor < 0 or stock < 0:
             raise ValueError("price and stock must be non-negative")
         if len(photo_file_ids) > MAX_PRODUCT_PHOTOS:
@@ -39,7 +52,9 @@ class CatalogService:
                     raise ConflictError("unsupported product image format")
                 if metadata.get("status") not in {None, "confirmed", "ready", "available"}:
                     raise ConflictError("product image is not confirmed")
-        product = Product(str(uuid4()), shop_id, title, description, price_minor, "XOF", stock, category, photo_file_ids)
+        product = Product(
+            str(uuid4()), shop_id, title, description, price_minor, "XOF", stock, category, photo_file_ids, kind=kind
+        )
         await self.repository.save(product)
         return product
 
@@ -50,6 +65,8 @@ class CatalogService:
             raise ForbiddenError("product ownership invalid")
         if product.status not in {ProductStatus.DRAFT, ProductStatus.PAUSED}:
             raise ConflictError("only draft or paused products can be published")
+        if product.kind == ProductKind.DIGITAL and not product.document_file_id:
+            raise ConflictError("a digital product needs its document before publication")
         product.status = ProductStatus.PUBLISHED
         await self.repository.save(product)
         return product
@@ -134,6 +151,8 @@ class CatalogService:
         shop = await self.shops.get(product.shop_id)
         if shop is None or shop.owner_id != owner_id:
             raise ForbiddenError("product ownership invalid")
+        if stock is not None and product.kind == ProductKind.DIGITAL:
+            raise ConflictError("a digital product has no stock")
         if price_minor is not None and price_minor < 0:
             raise ValueError("price must be non-negative")
         if stock is not None and stock < 0:

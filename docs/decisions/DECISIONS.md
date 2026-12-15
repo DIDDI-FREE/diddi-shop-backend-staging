@@ -1541,3 +1541,17 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   resterait encaissé) ; annuler d'office un paiement « en cours » (ticket 606, DiddiPay).
 - Source : Demandeur ; Agent.
 - Impact : `modules/checkout/application`, `modules/finance/application/use_cases.py`. Aucune migration.
+
+## D-110 — Produits digitaux, lot 1 : catalogue et dépôt du PDF
+
+- Date : 2026-12-15
+- Phase / sous-lot : produits digitaux, lot 1 (`tasks/DIGITAL-PRODUCTS-PLAN-2026-12-14.md`)
+- Décision : `Product.kind` et les champs du document sont dans le payload (aucune migration). Shop télécharge et lit le
+  fichier avant de l'attacher (signature, taille réelle, sans protection, 500 pages au plus), avec `pypdfium2` dans un
+  processus séparé. Un produit digital a un stock à 0 : rien ne peut l'ajouter au panier avant le lot 2. Fonction
+  désactivée par défaut (`DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED=false`).
+- Pourquoi : DiddiFiles ne vérifie ni la taille ni le type annoncés ; le fichier vient d'un tiers.
+- Alternatives écartées : se fier aux métadonnées ; lire le PDF dans le processus de l'API.
+- Source : Demandeur (périmètre et protection) ; Agent.
+- Impact : `modules/catalog`, `integrations/diddifiles.py`, `docker-compose.yml`, `pypdfium2`. Dépend du ticket 595 pour
+  un dépôt réel.
