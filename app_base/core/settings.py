@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     diddisupport_base_url: str = ""
     diddiobserve_base_url: str = ""
     internal_request_timeout_seconds: float = 10.0
+    # Dedicated DiddiObserve scrape secret; empty leaves /metrics answering 503.
+    metrics_bearer_token: str = Field(
+        default="",
+        validation_alias=AliasChoices("METRICS_BEARER_TOKEN", "DIDDI_SHOP_METRICS_BEARER_TOKEN", "metrics_bearer_token"),
+    )
     # DiddiObserve uses a dedicated OTLP HTTP credential, not a DiddiFreeID
     # business credential. Keep these aliases compatible with both Compose
     # variables and direct Settings(...) construction in tests.

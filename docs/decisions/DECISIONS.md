@@ -1502,3 +1502,27 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Alternatives écartées : convertir dans le dépôt SQL (la réponse rejouée différerait de la première).
 - Source : Testeur (ticket 581) ; Agent pour la cause.
 - Impact : `modules/admin/presentation/router.py`, `core/idempotency.py`, `modules/finance/application/use_cases.py`.
+
+## D-107 — Preuve de réclamation laissée générique
+
+- Date : 2026-12-15
+- Phase / sous-lot : réclamations (ticket 581)
+- Décision : Shop ne vérifie pas qu'une photo de preuve a été envoyée pour la commande. Le support juge avec les journaux
+  et l'historique, et demande des détails au client (un agent IA pourra le faire).
+- Pourquoi : choix du demandeur ; l'argent n'est remboursé qu'après une décision du support.
+- Alternatives écartées : retenir dans Shop les fichiers émis par commande.
+- Source : Demandeur.
+- Impact : aucun.
+
+## D-108 — Métriques Prometheus sur `/metrics`
+
+- Date : 2026-12-15
+- Phase / sous-lot : DiddiObserve (ticket 501)
+- Décision : `GET /metrics`, protégé par `METRICS_BEARER_TOKEN` (503 sans secret configuré, 401 sinon). Familles du
+  standard DiddiObserve §6 : HTTP, appels sortants, tâches de fond, file des faits Rewards, pertes de télémétrie.
+- Pourquoi : les faits refusés par Rewards sont restés invisibles des jours ; `diddi_queue_dead_letter` les montre.
+- Alternatives écartées : écrire le format Prometheus à la main (`prometheus-client` est ajouté) ; exposer sur
+  `/internal/metrics` (le ticket demande `/metrics`, admis par le standard).
+- Source : DiddiObserve (ticket 501) ; Agent.
+- Impact : `core/metrics.py`, middleware, adaptateurs, tâches de fond, `docker-compose.yml`. Un seul processus : registre
+  unique. Aucune migration.
