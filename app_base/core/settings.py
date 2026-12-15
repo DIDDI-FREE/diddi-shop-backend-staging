@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     diddisupport_base_url: str = ""
     diddiobserve_base_url: str = ""
     internal_request_timeout_seconds: float = 10.0
+    # Safety net on the open catalogue routes, per signed-in account or visitor address, per minute.
+    public_requests_per_minute: int = 300
     # PDF products read online. Off until buying and reading exist (plan lot 4).
     digital_products_enabled: bool = False
     digital_fulfilment_interval_seconds: int = 60
