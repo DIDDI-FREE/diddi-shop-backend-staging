@@ -44,4 +44,6 @@ class EventCollector:
                     locale=context.get("locale"),
                 ))
         accepted = await self.repository.add_many(valid) if valid else 0
+        if user_id is not None and platform in PLATFORMS:
+            await self.repository.link_anonymous(batch["anonymous_id"], user_id)
         return accepted, len(events) - accepted

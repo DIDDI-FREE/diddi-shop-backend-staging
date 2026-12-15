@@ -12,8 +12,11 @@ RECOUNT_DAYS = 9
 
 
 class UsageRetentionService:
-    def __init__(self, repository: UsageEventRepository, retention_days: int) -> None:
+    def __init__(
+        self, repository: UsageEventRepository, retention_days: int, abandon_after_hours: int = 24
+    ) -> None:
         self.repository = repository
+        self.abandon_after = timedelta(hours=abandon_after_hours)
         self.retention = timedelta(days=retention_days)
 
     async def run_once(self, now: datetime | None = None) -> int:
@@ -23,6 +26,6 @@ class UsageRetentionService:
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         for back in range(RECOUNT_DAYS):
             start = midnight - timedelta(days=back)
-            totals = await self.repository.day_totals(start, start + timedelta(days=1))
+            totals = await self.repository.day_totals(start, start + timedelta(days=1), now, self.abandon_after)
             await self.repository.replace_day_totals(start.date(), totals)
         return await self.repository.purge_received_before(now - self.retention)

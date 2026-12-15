@@ -1694,3 +1694,25 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Impact : `modules/analytics` (`retention.py`, `server_events.py`), `modules/checkout` (événement de commande), table
   `product_day_totals` (migration `0009_product_day_totals`). Réglages `DIDDI_SHOP_EVENTS_RETENTION_DAYS`,
   `events_maintenance_interval_seconds`.
+
+## D-119 — Paniers abandonnés et rattachement de l'appareil au compte (étape E3)
+
+- Date : 2026-12-15
+- Phase / sous-lot : visiteurs, étape E3
+- Décision : un panier est abandonné quand un acheteur a ajouté un article et ne l'a pas commandé dans les 24 heures
+  suivantes (`DIDDI_SHOP_CART_ABANDON_HOURS`). L'acheteur est le compte s'il y en a un, sinon l'appareil. Il est compté
+  une fois par article et par jour, même s'il l'a ajouté plusieurs fois. Un ajout n'est jugé qu'une fois les 24 heures
+  écoulées : le total d'un jour récent monte donc pendant ce délai, puis se fige (le recomptage des 9 jours le corrige).
+  Le total est la colonne `abandoned_carts` de `product_day_totals` (migration `0010`).
+  Dès qu'un lot arrive avec un compte, les événements envoyés avant la connexion par le même appareil reçoivent ce
+  compte (seulement ceux qui n'en ont pas) : un achat fait après la connexion annule alors l'abandon.
+- Pourquoi : plan visiteurs ; savoir quels articles sont ajoutés puis laissés, avec ou sans compte.
+- Alternatives écartées : une empreinte cachée de l'appareil ; juger l'abandon à la fermeture de l'application ;
+  une jointure SQL avec calcul de durée (dépend du moteur) : la comparaison se fait en Python sur les ajouts d'un jour.
+- Limites assumées : un visiteur qui achète sans jamais envoyer d'événement après sa connexion reste compté comme
+  abandon ; un article acheté plus de 24 h après l'ajout est compté comme abandonné ; « commande créée » n'est pas
+  « payée » (D-118) ; les paniers abandonnés par personne (pour relancer) ne sont pas exposés, seuls les totaux par
+  article existent ; la relance elle-même n'est pas faite.
+- Source : Demandeur (plan visiteurs) ; Agent.
+- Impact : `modules/analytics` (domaine, collecteur, dépôt, retention), migration `0010_abandoned_carts`. Réglage
+  `DIDDI_SHOP_CART_ABANDON_HOURS`.
