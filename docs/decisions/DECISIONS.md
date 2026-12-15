@@ -1630,3 +1630,23 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   expiration, abus).
 - Source : Demandeur ; Agent.
 - Impact : `modules/cart`. Aucune migration.
+## D-115 — Routes publiques : adresses de photos en mémoire et limite de débit
+
+- Date : 2026-12-15
+- Phase / sous-lot : visiteurs, étape V2
+- Décision : l'adresse publique d'une photo est demandée une seule fois à DiddiFiles, puis gardée (jusqu'à 10 000), avec
+  8 demandes simultanées au plus ; une photo dont l'adresse est illisible est omise sans faire échouer la page. Les
+  routes ouvertes coûteuses (liste, fiche et photos des produits, fiche boutique) répondent 429 `RATE_LIMITED` au-delà de
+  300 requêtes par minute : par compte si le visiteur est connecté, sinon par adresse. L'adresse vient de `X-Real-IP`
+  (posé par le proxy nginx de la plateforme), lue seulement si la requête vient du réseau interne. Une limite absente ne
+  coupe pas le catalogue.
+- Pourquoi : la liste faisait un appel DiddiFiles par photo ; rien ne freinait un script. Le proxy ne limite rien lui-même
+  (vérifié : aucune règle `limit_req`, pas de CDN devant).
+- Alternatives écartées : limiter dans le proxy (hors du dépôt, à la main par environnement) ; compter par
+  `X-Forwarded-For` (un appelant peut y mettre n'importe quelle adresse).
+- Limites assumées : les compteurs sont propres à un processus (un seul aujourd'hui) ; derrière une même adresse mobile
+  partagée, 300 par minute est volontairement large ; la liste des produits publiés est encore lue en entier avant d'être
+  découpée en pages (à reprendre avec le volume).
+- Source : Demandeur (plan visiteurs) ; Agent.
+- Impact : `core/rate_limit.py`, `core/client_ip.py`, `core/public_limits.py`, `modules/catalog`, `modules/shops`.
+  Aucune migration. Réglage : `DIDDI_SHOP_PUBLIC_REQUESTS_PER_MINUTE`.
