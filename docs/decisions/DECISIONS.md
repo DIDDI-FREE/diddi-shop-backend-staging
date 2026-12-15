@@ -1601,3 +1601,18 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   l'acheteur d'un achat valable) ; montrer la lecture au vendeur (donnée sur l'acheteur).
 - Source : Demandeur (plan validé) ; Agent.
 - Impact : `modules/library`, `orders/application/services.py`, `claims/presentation/router.py`. Aucune migration.
+
+## D-114 — Fiche boutique publique : description, ville, logo ; données privées cachées
+
+- Date : 2026-12-15
+- Phase / sous-lot : visiteurs, étape V1 (`tasks/VISITORS-ANALYTICS-PLAN-2026-12-14.md`)
+- Décision : `GET /v1/shops/{id}` reste ouvert mais ne donne à un visiteur que `id`, `name`, `status`, `description`, `city`
+  et `logo_url`. `owner_id`, l'adresse de retrait et le GPS valent `null` pour lui ; le propriétaire (avec son jeton), le
+  support et l'administration les reçoivent. Le logo est un fichier public de DiddiFiles (`diddishop_shop_logo`), joint
+  comme une photo de produit ; une adresse de logo introuvable ne fait jamais échouer la fiche.
+- Pourquoi : demande du demandeur ; l'adresse et le GPS d'un vendeur étaient lisibles par tous.
+- Alternatives écartées : une route séparée pour la fiche privée (deux adresses pour une boutique) ; des champs absents
+  plutôt que `null` (les clients générés casseraient moins avec `null`).
+- Source : Demandeur ; Agent.
+- Impact : `modules/shops`, `ShopResponse` (champs privés devenus facultatifs : changement de contrat à annoncer au
+  frontend, ticket 599). Aucune migration (les champs sont dans le payload).

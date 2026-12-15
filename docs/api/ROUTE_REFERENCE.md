@@ -95,6 +95,8 @@ valeurs existantes.
 | `pickup_address` | string | 1 à 500 caractères |
 | `pickup_latitude` | number | obligatoire ; plage géographique non validée actuellement |
 | `pickup_longitude` | number | obligatoire ; plage géographique non validée actuellement |
+| `description` | string | facultatif, 1000 caractères au plus |
+| `city` | string | facultatif, 120 caractères au plus |
 
 - Réponse : `ShopResponse`.
 - `status` initial : `active`.
@@ -108,22 +110,32 @@ valeurs existantes.
 
 ### `GET /v1/shops/{shop_id}`
 
-- Auth : aucune lecture publique.
+- Auth : aucune (lecture publique).
 - Réponse : `ShopResponse`.
-- Champs : `id`, `owner_id`, `name`, `pickup_address`,
-  `pickup_latitude`, `pickup_longitude`, `status`.
+- Champs publics : `id`, `name`, `status`, `description`, `city`, `logo_url` (`null` sans logo).
+- `owner_id`, `pickup_address`, `pickup_latitude` et `pickup_longitude` valent `null` pour un visiteur. Seuls le
+  propriétaire (avec son jeton) et le support ou l'administration les reçoivent ; `mine`, `POST` et `PATCH` les donnent
+  toujours au propriétaire.
 - Erreur : `NOT_FOUND` si la boutique n’existe pas.
 
 ### `PATCH /v1/shops/{shop_id}`
 
 - Auth : `JWT vendeur` propriétaire de `shop_id`.
 - Corps : au moins un champ parmi `name`, `pickup_address`,
-  `pickup_latitude` et `pickup_longitude`.
+  `pickup_latitude`, `pickup_longitude`, `description` et `city`.
 - `name` : 1 à 160 caractères ; `pickup_address` : 1 à 500 caractères.
 - Latitude : `-90` à `90` ; longitude : `-180` à `180`.
 - Réponse : `ShopResponse`, avec le statut et l’identifiant inchangés.
 - Erreurs : `VALIDATION_ERROR`, `UNAUTHENTICATED`, `CONFLICT` si la boutique
   n’appartient pas au vendeur, `NOT_FOUND` si elle n’existe pas.
+
+### `POST /v1/shops/{shop_id}/logo/upload-session` et `POST /v1/shops/{shop_id}/logo`
+
+- Auth : `JWT vendeur` propriétaire.
+- Session : `{ "filename", "content_type": "image/jpeg|png|webp", "size_bytes" }` (5 Mo au plus) ;
+  réponse `UploadSessionResponse`. Puis envoi du fichier, puis `{ "file_id" }` sur `.../logo` : réponse `ShopResponse`.
+- Le fichier doit avoir été émis pour cette boutique (409 sinon). Nécessite le type `diddishop_shop_logo` chez
+  DiddiFiles (ticket 612) ; sans lui, la boutique reste servie sans logo.
 
 ## Portefeuille vendeur
 

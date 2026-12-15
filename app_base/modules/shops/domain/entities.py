@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
@@ -17,6 +17,11 @@ class Shop:
     pickup_latitude: float
     pickup_longitude: float
     status: ShopStatus = ShopStatus.ACTIVE
+    # What a visitor may see. The pickup address, its coordinates and the owner stay private.
+    description: str = ""
+    city: str = ""
+    logo_file_id: str | None = None
+    pending_logo_file_ids: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.status = ShopStatus(self.status)
