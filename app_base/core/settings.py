@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     public_requests_per_minute: int = 300
     # Usage event batches per minute, per account or visitor address: the app batches, so this is generous.
     events_batches_per_minute: int = 60
+    events_retention_days: int = 90  # raw events are deleted after this; the daily totals stay
+    events_maintenance_interval_seconds: int = 3600
     # PDF products read online. Off until buying and reading exist (plan lot 4).
     digital_products_enabled: bool = False
     digital_fulfilment_interval_seconds: int = 60

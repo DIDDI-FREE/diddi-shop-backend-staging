@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, Index, Integer, String
+from sqlalchemy import Date, DateTime, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app_base.core.platform_models import Base
@@ -31,3 +31,19 @@ class UsageEventRecord(Base):
     browser: Mapped[str | None] = mapped_column(String(64))
     locale: Mapped[str | None] = mapped_column(String(16))
     source: Mapped[str] = mapped_column(String(8), nullable=False, default="client")
+
+
+class ProductDayTotalsRecord(Base):
+    """What the raw events add up to, per product and per day (UTC). Kept when the events are purged."""
+
+    __tablename__ = "product_day_totals"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    shop_id: Mapped[str | None] = mapped_column(String(128), index=True)
+    impressions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    clicks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    views: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cart_adds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    checkout_starts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    orders_placed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    units_ordered: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
