@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     diddisupport_base_url: str = ""
     diddiobserve_base_url: str = ""
     internal_request_timeout_seconds: float = 10.0
+    # PDF products read online. Off until buying and reading exist (plan lot 4).
+    digital_products_enabled: bool = False
     # Dedicated DiddiObserve scrape secret; empty leaves /metrics answering 503.
     metrics_bearer_token: str = Field(
         default="",

@@ -44,7 +44,7 @@ def _product(payload: str) -> Product:
     # JSON persistence stores StrEnum values as strings. Rehydrate the domain
     # enum before application services access ProductStatus.value.
     data["status"] = ProductStatus(data["status"])
-    return Product(**data)
+    return Product(**data)  # `kind` is recovered by the entity
 
 
 class SqlShopRepository:

@@ -23,6 +23,7 @@ dependencies = [
   "opentelemetry-exporter-otlp-proto-http>=1.44,<1.46",
   "opentelemetry-instrumentation-asgi>=0.65b0,<1",
   "prometheus-client>=0.20,<1",
+  "pypdfium2>=4.30,<6",
 ]
 
 [project.optional-dependencies]
