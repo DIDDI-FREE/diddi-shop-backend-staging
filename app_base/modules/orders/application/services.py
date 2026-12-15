@@ -21,6 +21,8 @@ def seller_net_minor_or_zero(order: Order) -> int:
 class DigitalDeliveryPort(Protocol):
     async def on_digital_delivered(self, order: Order) -> None: ...
 
+    async def on_digital_refunded(self, order: Order) -> None: ...
+
 
 class OrderService:
     def __init__(
@@ -98,6 +100,8 @@ class OrderService:
                 return await self._transition(order, FulfillmentStatus.CANCELLED, event_type, "diddipay")
         if event_type == "payment.refunded":
             order.payment_status = PaymentStatus.PARTIALLY_REFUNDED if payload.get("partial") else PaymentStatus.REFUNDED
+            if order.kind == OrderKind.DIGITAL and not payload.get("partial") and self.digital_delivery is not None:
+                await self.digital_delivery.on_digital_refunded(order)
             await self._correct_reward(order, payload)
             if self.facts is not None:
                 await self.facts.report_refunded(

@@ -341,6 +341,14 @@ class ObservabilityHealthResponse(BaseModel):
     telemetry: dict[str, Any]
 
 
+class DocumentReadingResponse(BaseModel):
+    product_id: str
+    status: Literal["active", "revoked"]
+    page_count: int
+    first_read_at: datetime | None = None
+    pages_read: int = 0
+
+
 class ClaimResponse(BaseModel):
     id: str
     order_id: str
@@ -359,6 +367,8 @@ class ClaimResponse(BaseModel):
     refund_method: Literal["wave", "mtn_momo", "orange_money"] | None = None
     refund_reference_masked: str | None = None
     refunded_at: datetime | None = None
+    # Operators only: did the buyer open the digital document the claim is about?
+    document_reading: list[DocumentReadingResponse] | None = None
 
 
 def claim_response(claim: Any) -> dict[str, Any]:

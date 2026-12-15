@@ -32,6 +32,15 @@ class InMemoryEntitlementRepository:
     async def list_for_buyer(self, buyer_id: str) -> list[Entitlement]:
         return [e for e in self.items.values() if e.buyer_id == buyer_id]
 
+    async def list_for_order(self, order_id: str) -> list[Entitlement]:
+        return [e for e in self.items.values() if e.order_id == order_id]
+
+    async def revoke_for_order(self, order_id: str) -> int:
+        active = [e for e in await self.list_for_order(order_id) if e.status == EntitlementStatus.ACTIVE]
+        for entitlement in active:
+            entitlement.status, entitlement.revoked_at = EntitlementStatus.REVOKED, datetime.now(UTC)
+        return len(active)
+
     async def record_read(self, entitlement_id: str) -> None:
         entitlement = await self.get(entitlement_id)
         if entitlement is not None:
@@ -82,6 +91,20 @@ class SqlEntitlementRepository:
         async with self.factory() as session:
             row = await session.get(EntitlementRecord, entitlement_id)
             return _entitlement(row) if row else None
+
+    async def list_for_order(self, order_id: str) -> list[Entitlement]:
+        async with self.factory() as session:
+            result = await session.execute(select(EntitlementRecord).where(EntitlementRecord.order_id == order_id))
+            return [_entitlement(row) for row in result.scalars()]
+
+    async def revoke_for_order(self, order_id: str) -> int:
+        async with self.factory() as session, session.begin():
+            result = await session.execute(
+                update(EntitlementRecord)
+                .where(EntitlementRecord.order_id == order_id, EntitlementRecord.status == EntitlementStatus.ACTIVE.value)
+                .values(status=EntitlementStatus.REVOKED.value, revoked_at=datetime.now(UTC))
+            )
+            return result.rowcount or 0
 
     async def record_read(self, entitlement_id: str) -> None:
         async with self.factory() as session, session.begin():

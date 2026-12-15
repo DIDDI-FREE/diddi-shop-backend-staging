@@ -1,6 +1,6 @@
 # Produits digitaux (PDF protégés) : plan d'implémentation
 
-Date : 2026-12-14. Statut : à valider. Les produits digitaux étaient hors MVP (cadrage §1.2).
+Date : 2026-12-14. Statut au 2026-12-15 : les quatre lots sont écrits ; lots 1 à 3 en ligne sur le staging, lot 4 à déployer ; fonction désactivée (`DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED`) ; aperçu vendeur et écrans clients non faits. Les produits digitaux étaient hors MVP (cadrage §1.2).
 
 ## 1. Décisions
 

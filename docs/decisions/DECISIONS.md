@@ -1588,3 +1588,16 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   actuellement) ; la copie disque n'a pas de purge ; le vendeur n'a pas encore d'aperçu de son propre document.
 - Source : Demandeur ; Agent.
 - Impact : `modules/library`, `docker-compose.yml` (volume `diddishop-documents`), `Pillow`. Aucune migration.
+
+## D-113 — Produits digitaux, lot 4 : remboursement et lecture vue par le support
+
+- Date : 2026-12-15
+- Phase / sous-lot : produits digitaux, lot 4
+- Décision : un remboursement total, une fois confirmé, retire l'accès (statut `revoked`) ; le document devient introuvable
+  pour l'acheteur et il peut racheter. Un remboursement partiel garde l'accès. `GET /v1/claims/orders/{id}` ajoute
+  `document_reading` (première lecture, nombre de pages servies) pour le support et l'administration seulement.
+- Pourquoi : plan §3 ; le support juge une réclamation sur un document que l'acheteur a peut-être déjà lu.
+- Alternatives écartées : retirer l'accès dès la demande de remboursement (un remboursement refusé aurait privé
+  l'acheteur d'un achat valable) ; montrer la lecture au vendeur (donnée sur l'acheteur).
+- Source : Demandeur (plan validé) ; Agent.
+- Impact : `modules/library`, `orders/application/services.py`, `claims/presentation/router.py`. Aucune migration.
