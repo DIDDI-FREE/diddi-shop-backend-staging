@@ -20,6 +20,8 @@ from app_base.core.durable_stores import SqlIdempotencyStore, SqlInboxStore, Sql
 from app_base.core.idempotency import InMemoryIdempotencyStore
 from app_base.core.rate_limit import SlidingWindowLimiter
 from app_base.modules.analytics.application.collector import EventCollector
+from app_base.modules.analytics.application.retention import UsageRetentionService
+from app_base.modules.analytics.application.server_events import OrderEventRecorder
 from app_base.modules.analytics.infra.repositories import InMemoryUsageEventRepository, SqlUsageEventRepository
 from app_base.core.integration_registry import build_integrations
 from app_base.core.settings import get_settings
@@ -68,6 +70,15 @@ from app_base.workers.periodic import run_periodically
 from app_base.workers.refund_reconciliation import run_refund_reconciliation
 
 
+def _housekeeping_tasks(app: FastAPI, settings) -> list[asyncio.Task]:
+    jobs = [
+        ("purge-usage-events", app.state.usage_retention.run_once, settings.events_maintenance_interval_seconds),
+        ("release-seller-funds", app.state.wallet_service.release_due_funds,
+         settings.wallet_funds_release_interval_seconds),
+    ]
+    return [asyncio.create_task(run_periodically(name, job, interval)) for name, job, interval in jobs if interval > 0]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.settings = get_settings()
@@ -114,11 +125,13 @@ async def lifespan(app: FastAPI):
     )
     app.state.public_limiter = SlidingWindowLimiter(app.state.settings.public_requests_per_minute)
     app.state.events_limiter = SlidingWindowLimiter(app.state.settings.events_batches_per_minute)
-    app.state.event_collector = EventCollector(
+    usage_events = (
         InMemoryUsageEventRepository()
         if app.state.settings.environment == "development"
         else SqlUsageEventRepository(app.state.db_session_factory)
     )
+    app.state.event_collector = EventCollector(usage_events)
+    app.state.usage_retention = UsageRetentionService(usage_events, app.state.settings.events_retention_days)
     app.state.shop_service = ShopService(app.state.shop_repository, app.state.integrations.diddifiles)
     app.state.wallet_repository = (
         InMemoryWalletRepository()
@@ -177,6 +190,7 @@ async def lifespan(app: FastAPI):
         payment_return_url=app.state.settings.diddipay_return_url,
         payment_return_target=app.state.settings.diddipay_return_target,
         library=app.state.entitlement_repository,
+        order_events=OrderEventRecorder(usage_events),
     )
     fact_store = (
         InMemoryRewardFactStore()
@@ -279,10 +293,7 @@ async def lifespan(app: FastAPI):
                 background.append(asyncio.create_task(run_periodically(
                     "credit-rewards-bonuses", app.state.rewards_bonus_service.process_pending,
                     settings.rewards_actions_interval_seconds)))
-            if settings.wallet_funds_release_interval_seconds > 0:
-                background.append(asyncio.create_task(run_periodically(
-                    "release-seller-funds", app.state.wallet_service.release_due_funds,
-                    settings.wallet_funds_release_interval_seconds)))
+            background.extend(_housekeeping_tasks(app, settings))
         yield
     finally:
         for task in background:

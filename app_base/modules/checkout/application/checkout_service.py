@@ -39,6 +39,11 @@ def _technical_sender_email(phone: str, configured_email: str) -> str:
     return f"{digits or 'diddishop-system'}@diddifree.com"
 
 
+class OrderEventPort:
+    async def order_placed(self, user_id: str, shop_id: str, order_id: str, lines: list[dict]) -> None:
+        raise NotImplementedError
+
+
 class DeliveryQuotePort:
     async def quote(self, shop_id: str, cart_lines: list[dict], delivery_context: dict | None = None) -> int:
         raise NotImplementedError
@@ -85,6 +90,7 @@ class CheckoutApplicationService:
     payment_return_url: str | None = DEFAULT_PAYMENT_RETURN_URL
     payment_return_target: str | None = None
     library: EntitlementRepository | None = None
+    order_events: OrderEventPort | None = None
 
     def _payment_return(self, *sources: dict) -> PaymentReturnOptions:
         for source in sources:
@@ -382,7 +388,14 @@ class CheckoutApplicationService:
                 "order.created", "order", order.id,
                 {"order_id": order.id, "checkout_id": checkout.id, "shop_id": order.shop_id, "total_minor": order.total_minor, "currency": order.currency},
             ))
+        await self._record_order_events(customer_id, created_orders)
         return checkout
+
+    async def _record_order_events(self, customer_id: str, orders: list[Order]) -> None:
+        if self.order_events is not None:
+            for order in orders:
+                await self.order_events.order_placed(
+                    customer_id, order.shop_id, order.id, order.metadata.get("lines", []))
 
     async def get(self, checkout_id: str) -> Checkout:
         checkout = await self.checkouts.get(checkout_id)

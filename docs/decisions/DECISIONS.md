@@ -1670,3 +1670,27 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Demandeur ; Agent.
 - Impact : `modules/analytics`, table `usage_events` (migration `0008`), `POST /v1/events`. Réglage
   `DIDDI_SHOP_EVENTS_BATCHES_PER_MINUTE`.
+
+## D-118 — Suppression à 90 jours et totaux par article et par jour (étape E2)
+
+- Date : 2026-12-15
+- Phase / sous-lot : visiteurs, étape E2
+- Décision : une tâche périodique (toutes les heures) recompte les 9 derniers jours (un jour est définitif 8 jours après,
+  car l'application peut envoyer un retard de 7 jours), puis supprime les événements bruts reçus il y a plus de 90 jours
+  (`DIDDI_SHOP_EVENTS_RETENTION_DAYS`). Les totaux restent : une ligne par jour (UTC) et par article, dans
+  `product_day_totals` (affichages, clics, vues de la page, ajouts au panier, débuts de commande, commandes créées,
+  unités commandées). Recompter donne le même résultat, donc la tâche peut tourner à tout moment.
+  Les commandes viennent du serveur : à la création d'une commande, un événement `order_placed` est écrit par article,
+  avec le compte de l'acheteur. Un échec d'écriture ne bloque jamais la commande.
+- Pourquoi : plan visiteurs ; le compte de l'acheteur est une donnée pseudonyme qui ne doit pas rester au-delà de 90 jours.
+- Alternatives écartées : lire les achats dans les commandes au moment du comptage (les lignes sont dans un champ JSON,
+  non filtrable) ; compter à l'argent reçu (l'événement existerait après le paiement, avec une dépendance de plus).
+- Limites assumées : « commande créée » n'est pas « payée » (une commande non payée est annulée plus tard et reste
+  comptée) ; si le service reste arrêté plus de 80 jours, des jours ne seraient jamais comptés avant la suppression ;
+  le comptage lit les événements des 9 jours sans index sur la date (à reprendre avec le volume) ; aucune lecture des
+  totaux n'est encore exposée (vendeur ou administration) ; en plusieurs instances, la tâche tourne sur chacune, sans
+  conséquence puisqu'elle est répétable.
+- Source : Demandeur (plan visiteurs) ; Agent.
+- Impact : `modules/analytics` (`retention.py`, `server_events.py`), `modules/checkout` (événement de commande), table
+  `product_day_totals` (migration `0009_product_day_totals`). Réglages `DIDDI_SHOP_EVENTS_RETENTION_DAYS`,
+  `events_maintenance_interval_seconds`.
