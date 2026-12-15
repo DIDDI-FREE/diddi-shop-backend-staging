@@ -131,7 +131,8 @@ async def lifespan(app: FastAPI):
         else SqlUsageEventRepository(app.state.db_session_factory)
     )
     app.state.event_collector = EventCollector(usage_events)
-    app.state.usage_retention = UsageRetentionService(usage_events, app.state.settings.events_retention_days)
+    app.state.usage_retention = UsageRetentionService(
+        usage_events, app.state.settings.events_retention_days, app.state.settings.cart_abandon_hours)
     app.state.shop_service = ShopService(app.state.shop_repository, app.state.integrations.diddifiles)
     app.state.wallet_repository = (
         InMemoryWalletRepository()

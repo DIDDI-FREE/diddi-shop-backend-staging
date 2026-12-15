@@ -47,3 +47,4 @@ class ProductDayTotalsRecord(Base):
     checkout_starts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     orders_placed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     units_ordered: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    abandoned_carts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

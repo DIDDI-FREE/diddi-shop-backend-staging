@@ -1,13 +1,18 @@
-from dataclasses import asdict
-from datetime import date, datetime
+from dataclasses import asdict, replace
+from datetime import date, datetime, timedelta
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app_base.core.analytics_models import ProductDayTotalsRecord, UsageEventRecord
-from app_base.modules.analytics.domain.entities import ORDER_PLACED, ProductDayTotals, UsageEvent
+from app_base.modules.analytics.domain.entities import (
+    ORDER_PLACED,
+    ProductDayTotals,
+    UsageEvent,
+    abandoned_buyers,
+)
 
 
 _COUNTED = {  # event type -> the total it adds to
@@ -18,6 +23,10 @@ _COUNTED = {  # event type -> the total it adds to
     "checkout_start": "checkout_starts",
     ORDER_PLACED: "orders_placed",
 }
+
+
+def _with_abandoned(totals: list[ProductDayTotals], counts: dict[str, int]) -> list[ProductDayTotals]:
+    return [replace(t, abandoned_carts=counts.get(t.product_id, 0)) for t in totals]
 
 
 def _count(day: date, events: list[UsageEvent]) -> list[ProductDayTotals]:
@@ -38,8 +47,22 @@ class InMemoryUsageEventRepository:
         self.events: dict[str, UsageEvent] = {}
         self.totals: dict[date, list[ProductDayTotals]] = {}
 
-    async def day_totals(self, start: datetime, end: datetime) -> list[ProductDayTotals]:
-        return _count(start.date(), [e for e in self.events.values() if start <= e.occurred_at < end])
+    async def day_totals(
+        self, start: datetime, end: datetime, now: datetime, abandon_after: timedelta
+    ) -> list[ProductDayTotals]:
+        events = list(self.events.values())
+        adds = [(e.product_id, e.user_id or e.anonymous_id, e.occurred_at) for e in events
+                if e.type == "cart_add" and e.product_id and start <= e.occurred_at < end]
+        orders = [(e.product_id, e.user_id or e.anonymous_id, e.occurred_at) for e in events
+                  if e.type == ORDER_PLACED and e.product_id and start <= e.occurred_at < end + abandon_after]
+        counted = _count(start.date(), [e for e in events if start <= e.occurred_at < end])
+        return _with_abandoned(counted, abandoned_buyers(adds, orders, now, abandon_after))
+
+    async def link_anonymous(self, anonymous_id: str, user_id: str) -> int:
+        linked = [key for key, e in self.events.items() if e.anonymous_id == anonymous_id and e.user_id is None]
+        for key in linked:
+            self.events[key] = replace(self.events[key], user_id=user_id)
+        return len(linked)
 
     async def replace_day_totals(self, day: date, totals: list[ProductDayTotals]) -> None:
         self.totals[day] = list(totals)
@@ -80,7 +103,39 @@ class SqlUsageEventRepository:
             )
             return len(written.all())
 
-    async def day_totals(self, start: datetime, end: datetime) -> list[ProductDayTotals]:
+    async def link_anonymous(self, anonymous_id: str, user_id: str) -> int:
+        async with self.factory() as session, session.begin():
+            result = await session.execute(
+                update(UsageEventRecord)
+                .where(UsageEventRecord.anonymous_id == anonymous_id, UsageEventRecord.user_id.is_(None))
+                .values(user_id=user_id)
+            )
+            return result.rowcount or 0
+
+    async def _abandoned(self, start: datetime, end: datetime, now: datetime, abandon_after: timedelta) -> dict:
+        buyer = func.coalesce(UsageEventRecord.user_id, UsageEventRecord.anonymous_id)
+        columns = (UsageEventRecord.product_id, buyer, UsageEventRecord.occurred_at)
+        async with self.factory() as session:
+            adds = (await session.execute(select(*columns).where(
+                UsageEventRecord.type == "cart_add", UsageEventRecord.product_id.is_not(None),
+                UsageEventRecord.occurred_at >= start, UsageEventRecord.occurred_at < end,
+            ))).all()
+            if not adds:
+                return {}
+            orders = (await session.execute(select(*columns).where(
+                UsageEventRecord.type == ORDER_PLACED,
+                UsageEventRecord.product_id.in_({row[0] for row in adds}),
+                UsageEventRecord.occurred_at >= start, UsageEventRecord.occurred_at < end + abandon_after,
+            ))).all()
+        return abandoned_buyers([tuple(r) for r in adds], [tuple(r) for r in orders], now, abandon_after)
+
+    async def day_totals(
+        self, start: datetime, end: datetime, now: datetime, abandon_after: timedelta
+    ) -> list[ProductDayTotals]:
+        counted = await self._day_totals(start, end)
+        return _with_abandoned(counted, await self._abandoned(start, end, now, abandon_after))
+
+    async def _day_totals(self, start: datetime, end: datetime) -> list[ProductDayTotals]:
         def count(event_type: str):
             return func.coalesce(func.sum(case((UsageEventRecord.type == event_type, 1), else_=0)), 0)
 

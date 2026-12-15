@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     events_batches_per_minute: int = 60
     events_retention_days: int = 90  # raw events are deleted after this; the daily totals stay
     events_maintenance_interval_seconds: int = 3600
+    cart_abandon_hours: int = 24  # added to a cart and not ordered after this long = an abandoned cart
     # PDF products read online. Off until buying and reading exist (plan lot 4).
     digital_products_enabled: bool = False
     digital_fulfilment_interval_seconds: int = 60

@@ -11,6 +11,7 @@ from app_base.core.analytics_models import ProductDayTotalsRecord, UsageEventRec
 from app_base.core.platform_models import Base
 from app_base.modules.analytics.application.retention import UsageRetentionService
 from app_base.modules.analytics.application.server_events import OrderEventRecorder
+from app_base.modules.analytics.application.collector import EventCollector
 from app_base.modules.analytics.domain.entities import ORDER_PLACED, UsageEvent
 from app_base.modules.analytics.infra.repositories import InMemoryUsageEventRepository, SqlUsageEventRepository
 from app_base.modules.cart.domain.entities import CartLine
@@ -25,10 +26,10 @@ from tests.test_checkout import Payment, Quote
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 
 
-def _event(n, type_, when, product="p1", received=None, quantity=None, shop="s1"):
+def _event(n, type_, when, product="p1", received=None, quantity=None, shop="s1", user=None, anon="anon-1234"):
     return UsageEvent(
-        event_id=f"evt-{n:08d}", type=type_, occurred_at=when, received_at=received or when, anonymous_id="anon-1234",
-        user_id=None, session_id=None, platform="web", product_id=product, shop_id=shop, quantity=quantity)
+        event_id=f"evt-{n:08d}", type=type_, occurred_at=when, received_at=received or when, anonymous_id=anon,
+        user_id=user, session_id=None, platform="web", product_id=product, shop_id=shop, quantity=quantity)
 
 
 @pytest_asyncio.fixture
@@ -103,8 +104,8 @@ async def test_the_in_memory_counting_matches_the_sql_counting(sql_repo):
     await _scenario(memory)
     start = NOW.replace(hour=0) - timedelta(days=1)
     key = lambda t: t.product_id  # noqa: E731
-    assert sorted(await sql.day_totals(start, start + timedelta(days=1)), key=key) == \
-        sorted(await memory.day_totals(start, start + timedelta(days=1)), key=key)
+    args = (start, start + timedelta(days=1), NOW, timedelta(hours=24))
+    assert sorted(await sql.day_totals(*args), key=key) == sorted(await memory.day_totals(*args), key=key)
 
 
 @pytest.mark.asyncio
@@ -129,3 +130,67 @@ async def test_a_checkout_leaves_one_order_event_per_product_and_a_failure_never
             raise RuntimeError("database down")
 
     await OrderEventRecorder(Broken()).order_placed("buyer", "shop-1", "o1", [{"product_id": "p1", "quantity": 1}])
+
+
+DAY = NOW.replace(hour=0) - timedelta(days=2)  # two days ago: every wait of 24 h is over
+WAIT = timedelta(hours=24)
+
+
+async def _abandoned(repo, now=NOW):
+    totals = await repo.day_totals(DAY, DAY + timedelta(days=1), now, WAIT)
+    return {t.product_id: t.abandoned_carts for t in totals}
+
+
+@pytest_asyncio.fixture(params=["memory", "sql"])
+async def either_repo(request, sql_repo):
+    yield InMemoryUsageEventRepository() if request.param == "memory" else sql_repo[0]
+
+
+@pytest.mark.asyncio
+async def test_a_product_added_and_not_ordered_is_an_abandoned_cart(either_repo):
+    repo = either_repo
+    at = DAY + timedelta(hours=10)
+    await repo.add_many([
+        _event(1, "cart_add", at, user="u1"),  # never ordered
+        _event(2, "cart_add", at, user="u2"), _event(3, ORDER_PLACED, at + timedelta(hours=2), user="u2", quantity=1),
+        _event(4, "cart_add", at, user="u3"),
+        _event(5, ORDER_PLACED, at + timedelta(hours=30), user="u3", quantity=1),  # too late: the cart was abandoned
+        _event(6, "cart_add", at, product="p2", user="u1", shop="s2"),
+        _event(7, "cart_add", at + timedelta(hours=1), product="p2", user="u1", shop="s2"),  # the same buyer, again
+    ])
+    assert await _abandoned(repo) == {"p1": 2, "p2": 1}
+
+
+@pytest.mark.asyncio
+async def test_an_add_is_judged_only_when_the_waiting_time_is_over(either_repo):
+    repo = either_repo
+    at = NOW - timedelta(hours=5)
+    await repo.add_many([_event(1, "cart_add", at, user="u1")])
+    today = NOW.replace(hour=0)
+    totals = await repo.day_totals(today, today + timedelta(days=1), NOW, WAIT)
+    assert [t.abandoned_carts for t in totals] == [0]  # 5 h later it is too early to say
+    later = await repo.day_totals(today, today + timedelta(days=1), NOW + timedelta(hours=20), WAIT)
+    assert [t.abandoned_carts for t in later] == [1]  # 25 h after the add, nothing was ordered
+
+
+@pytest.mark.asyncio
+async def test_what_a_visitor_did_before_logging_in_joins_the_account_and_a_later_order_cancels_the_abandon(either_repo):
+    repo = either_repo
+    at = DAY + timedelta(hours=10)
+    await repo.add_many([_event(1, "cart_add", at, anon="visitor-device-1")])  # no account yet
+    assert await _abandoned(repo) == {"p1": 1}
+    # the visitor logs in: the app sends a batch with the same device id and the account in the token
+    collector = EventCollector(repo)
+    batch = {"anonymous_id": "visitor-device-1", "context": {"platform": "web"}}
+    await collector.collect(batch, [{"event_id": "evt-login-0001", "type": "product_view", "occurred_at": NOW,
+                                     "product_id": "p9"}], user_id="u1", now=NOW)
+    await repo.add_many([_event(2, ORDER_PLACED, at + timedelta(hours=1), user="u1", quantity=1)])
+    assert await _abandoned(repo) == {"p1": 0}
+
+
+@pytest.mark.asyncio
+async def test_linking_a_device_never_takes_over_events_that_already_have_an_account(either_repo):
+    repo = either_repo
+    await repo.add_many([_event(1, "cart_add", NOW, user="u-first", anon="shared-device"),
+                         _event(2, "cart_add", NOW, anon="shared-device")])
+    assert await repo.link_anonymous("shared-device", "u-second") == 1
