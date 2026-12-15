@@ -1650,3 +1650,23 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Demandeur (plan visiteurs) ; Agent.
 - Impact : `core/rate_limit.py`, `core/client_ip.py`, `core/public_limits.py`, `modules/catalog`, `modules/shops`.
   Aucune migration. Réglage : `DIDDI_SHOP_PUBLIC_REQUESTS_PER_MINUTE`.
+
+## D-117 — Collecte des événements d'usage (étape E1)
+
+- Date : 2026-12-15
+- Phase / sous-lot : visiteurs, étape E1
+- Décision : `POST /v1/events` reçoit, avec ou sans compte, des lots de 50 événements et 64 Ko au plus. Un type inconnu,
+  une date hors plage (7 jours en arrière, 5 minutes en avant) ou un événement déjà reçu est ignoré, jamais une erreur ;
+  un format invalide donne 422. Le compte vient du jeton seulement ; un jeton expiré garde les événements sans compte.
+  Aucun nom, téléphone, adresse, adresse IP ni texte libre n'est stocké : l'identifiant anonyme aléatoire, des
+  informations descriptives de l'appareil (plateforme, versions, modèle, navigateur, langue) et des identifiants de
+  produit et de boutique. Achats et remboursements ne sont jamais pris de l'application.
+- Pourquoi : plan `tasks/VISITORS-ANALYTICS-PLAN-2026-12-14.md` ; un clic non enregistré est perdu pour toujours.
+- Alternatives écartées : une empreinte cachée de l'appareil ; refuser le lot entier pour un type inconnu (l'application
+  pourrait alors avancer plus vite que le serveur) ; un identifiant de compte pris du corps.
+- Limites assumées : la taille n'est vérifiée que par `Content-Length` (un envoi sans cette en-tête n'est pas borné par
+  Shop) ; le compteur d'envois est propre à un processus ; l'identifiant de compte est une donnée pseudonyme à supprimer
+  avec les autres à 90 jours (étape E2) ; les règles de consentement ne sont pas vérifiées (avant la production).
+- Source : Demandeur ; Agent.
+- Impact : `modules/analytics`, table `usage_events` (migration `0008`), `POST /v1/events`. Réglage
+  `DIDDI_SHOP_EVENTS_BATCHES_PER_MINUTE`.

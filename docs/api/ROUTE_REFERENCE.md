@@ -137,6 +137,28 @@ valeurs existantes.
 - Le fichier doit avoir été émis pour cette boutique (409 sinon). Nécessite le type `diddishop_shop_logo` chez
   DiddiFiles (ticket 612) ; sans lui, la boutique reste servie sans logo.
 
+## Événements d'usage
+
+### `POST /v1/events`
+
+Ce que l'application a vu, avec ou sans compte. Pas obligatoire d'être connecté ; un jeton absent ou expiré ne fait jamais
+perdre les événements (ils sont gardés sans compte).
+
+- Auth : facultative. Si un jeton valide accompagne la requête, le compte est enregistré avec les événements ; il ne
+  vient jamais du corps.
+- Corps : `{ "anonymous_id", "session_id"?, "context": { "platform": "ios|android|web", "app_version"?, "os_version"?,
+  "device_model"?, "browser"?, "locale"? }, "events": [ { "event_id", "type", "occurred_at", "product_id"?, "shop_id"?,
+  "quantity"?, "screen"? } ] }`.
+- Limites : 1 à 50 événements, 64 Ko (413 au-delà), 60 envois par minute (429 avec `Retry-After`). Les champs ont des
+  formats stricts (identifiants, versions, noms d'appareil) : un format invalide donne 422. Aucun nom, téléphone, adresse
+  ni texte libre.
+- `type` : `product_impression`, `product_click`, `product_view`, `cart_add`, `cart_remove`, `cart_quantity`,
+  `checkout_start`. Un autre type est ignoré (jamais une erreur) ; les achats et remboursements viennent du serveur.
+- `event_id` : choisi par l'application (8 à 64 caractères) ; renvoyer le même événement ne le compte qu'une fois.
+- `occurred_at` : de 7 jours dans le passé à 5 minutes dans le futur, sinon l'événement est ignoré.
+- Réponse `202` : `{ "accepted": n, "ignored": m }` (`ignored` : type inconnu, date hors plage ou déjà reçu).
+- Conseil : envoyer par lots (toutes les quelques secondes ou à 20 événements), pas un appel par clic.
+
 ## Portefeuille vendeur
 
 ### `GET /v1/seller/shops/{shop_id}/wallet`
