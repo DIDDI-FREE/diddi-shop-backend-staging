@@ -26,6 +26,11 @@ from app_base.shared_kernel.money import ceil_xof
 logger = logging.getLogger(__name__)
 
 
+def _mask_phone(phone: str) -> str:
+    """+2250700000000 -> +22507****00: enough to recognise a buyer, not to call them."""
+    return f"{phone[:6]}****{phone[-2:]}" if len(phone) > 8 else "buyer"
+
+
 def _technical_sender_email(phone: str, configured_email: str) -> str:
     """Return a stable non-personal email when the sender has no mailbox."""
     if configured_email.strip():
@@ -304,6 +309,7 @@ class CheckoutApplicationService:
                     }
                     for entry in order.metadata["lines"]:
                         entry["digital"] = True
+                    order.metadata["watermark"] = _mask_phone(customer_phone)
                     # The version bought: a later replacement of the file does not change this purchase.
                     order.metadata["digital_documents"] = {
                         item["product"].id: {

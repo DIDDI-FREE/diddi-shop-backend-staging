@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # PDF products read online. Off until buying and reading exist (plan lot 4).
     digital_products_enabled: bool = False
     digital_fulfilment_interval_seconds: int = 60
+    # Purchased PDFs kept on disk (a volume): the reader draws pages from them.
+    document_cache_dir: str = "/var/cache/diddishop/documents"
+    reader_pages_per_minute: int = 120
+    reader_max_side_px: int = 1800
     # Dedicated DiddiObserve scrape secret; empty leaves /metrics answering 503.
     metrics_bearer_token: str = Field(
         default="",

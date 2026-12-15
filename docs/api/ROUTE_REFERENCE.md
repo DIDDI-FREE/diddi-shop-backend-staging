@@ -272,6 +272,16 @@ Produits digitaux (voir plus haut) : `recipient_name` et les champs `dropoff_*` 
 contient un produit physique (422 sinon). Un panier mixte donne une commande par type ; `OrderResponse.kind` et
 `shop_breakdowns[].kind` valent `physical` ou `digital`. Une commande digitale passe à `DELIVERED` dès le paiement.
 
+### Bibliothèque de l'acheteur (produits digitaux)
+
+Le PDF n'est jamais envoyé : seulement des images de pages, avec un filigrane propre à l'acheteur.
+
+- `GET /v1/me/library` : `{ items: [{ id, product_id, title, page_count }] }`, les achats actifs.
+- `GET /v1/library/{entitlement_id}` : même objet pour un achat. 404 si l'achat n'est pas le vôtre ou a été remboursé.
+- `GET /v1/library/{entitlement_id}/pages/{page_number}` : `image/webp`, page `1` à `page_count`, `Cache-Control: no-store`.
+  404 hors de la plage, 429 `RATE_LIMITED` au-delà de 120 pages par minute.
+- Auth : `JWT` de l'acheteur. Le support et l'administration lisent tout achat.
+
 ### Produits digitaux (désactivés par défaut)
 
 Actifs avec `DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED=true`, sinon 409. `POST .../products` accepte `kind: "digital"`
