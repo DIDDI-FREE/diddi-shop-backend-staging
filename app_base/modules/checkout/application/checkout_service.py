@@ -307,6 +307,10 @@ class CheckoutApplicationService:
                         line["quantity"],
                         f"rollback:{checkout_id}:product:{line['product_id']}",
                     )
+            # Without a checkout nothing would ever close these orders.
+            for order in created_orders:
+                order.transition(FulfillmentStatus.CANCELLED, reason="checkout.failed", actor="system")
+                await self.orders.save(order)
             raise
 
         checkout = Checkout(
