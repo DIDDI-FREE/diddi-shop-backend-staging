@@ -40,6 +40,47 @@ class CartService:
         ]
         return cart, lines, shops
 
+    async def merge(self, customer_id: str, wanted_lines: list[tuple[str, int]]) -> tuple[Cart, list[dict]]:
+        """Fold a visitor's cart (kept on the device) into the account's cart when they log in.
+
+        The quantity kept is the larger of the two, so playing the same merge twice changes nothing. A line that
+        cannot be kept is reported, never an error: the rest of the cart is merged anyway."""
+        cart = await self.get(customer_id)
+        wanted: dict[str, int] = {}
+        for product_id, quantity in wanted_lines:
+            wanted[product_id] = max(wanted.get(product_id, 0), quantity)
+        issues: list[dict] = []
+        for product_id, quantity in wanted.items():
+            product = await self.products.get(product_id)
+            if product is None:
+                issues.append({"product_id": product_id, "reason": "not_found"})
+                continue
+            if product.status.value != "published":
+                issues.append({"product_id": product_id, "reason": "unavailable"})
+                continue
+            existing = next((line for line in cart.lines if line.product_id == product_id), None)
+            if product.kind == ProductKind.DIGITAL:
+                if self.library is not None and await self.library.owns(customer_id, product_id):
+                    issues.append({"product_id": product_id, "reason": "already_owned"})
+                elif existing is None:
+                    cart.lines.append(CartLine(product.id, product.shop_id, 1))
+                continue
+            if product.stock <= 0:
+                issues.append({"product_id": product_id, "reason": "out_of_stock", "available_quantity": 0})
+                continue
+            target = max(existing.quantity if existing else 0, quantity)
+            if target > product.stock:
+                target = product.stock
+                issues.append({
+                    "product_id": product_id, "reason": "quantity_reduced", "available_quantity": product.stock,
+                })
+            if existing is not None:
+                existing.quantity = target
+            else:
+                cart.lines.append(CartLine(product.id, product.shop_id, target))
+        await self.repository.save(cart)
+        return cart, issues
+
     async def add(self, customer_id: str, product_id: str, quantity: int) -> Cart:
         if quantity <= 0:
             raise ValueError("quantity must be positive")

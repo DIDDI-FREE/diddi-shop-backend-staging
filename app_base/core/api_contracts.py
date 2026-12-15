@@ -91,6 +91,12 @@ class CartShopSubtotalResponse(BaseModel):
     subtotal_minor: XofAmount = Field(ge=0)
 
 
+class CartMergeIssue(BaseModel):
+    product_id: str
+    reason: Literal["not_found", "unavailable", "out_of_stock", "quantity_reduced", "already_owned"]
+    available_quantity: int | None = None
+
+
 class CartResponse(BaseModel):
     id: str
     customer_id: str
@@ -516,6 +522,11 @@ def shop_response(shop: Shop, *, private: bool = False, logo_url: str | None = N
             "pickup_longitude": shop.pickup_longitude,
         }
     return body
+
+
+class MergeCartResponse(BaseModel):
+    cart: "CartResponse"
+    issues: list[CartMergeIssue]
 
 
 def cart_response(
