@@ -1526,3 +1526,18 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : DiddiObserve (ticket 501) ; Agent.
 - Impact : `core/metrics.py`, middleware, adaptateurs, tâches de fond, `docker-compose.yml`. Un seul processus : registre
   unique. Aucune migration.
+
+## D-109 — Commandes jamais payées : ni fantômes, ni remboursement
+
+- Date : 2026-12-15
+- Phase / sous-lot : commandes bloquées sur staging
+- Décision : si la création du paiement échoue, les commandes déjà enregistrées sont annulées ; le balayage annule celles
+  qui n'ont pas de panier validé, avec la clé de stock du retour arrière (jamais rendu deux fois). L'annulation d'une
+  commande en attente de paiement ne demande un remboursement que si DiddiPay a encaissé : paiement échoué ou annulé →
+  rien ; encore ouvert → on attend ; réussi ou inconnu → remboursement, comme avant.
+- Pourquoi : 17 commandes restaient ouvertes sans paiement possible, et Shop redemandait chaque minute un remboursement
+  refusé.
+- Alternatives écartées : ne jamais rembourser une commande `PENDING` (un paiement réussi dont l'avis s'est perdu
+  resterait encaissé) ; annuler d'office un paiement « en cours » (ticket 606, DiddiPay).
+- Source : Demandeur ; Agent.
+- Impact : `modules/checkout/application`, `modules/finance/application/use_cases.py`. Aucune migration.

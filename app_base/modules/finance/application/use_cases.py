@@ -140,10 +140,31 @@ class FinanceService:
                 logger.exception("Refund reconciliation failed", extra={"order_id": order.id})
         return settled
 
+    async def _payment_state(self, order: Order) -> str:
+        """`not_paid` (closed without money), `open` (may still be paid) or `unknown` (ask for the refund)."""
+        try:
+            intent = await self.financial.get_payment_intent(order.metadata["payment_intent_id"])
+        except Exception:
+            logger.exception("Payment state unreadable", extra={"order_id": order.id})
+            return "open"
+        status = str((intent or {}).get("status", "")).lower()
+        if status in {"failed", "cancelled"}:
+            return "not_paid"
+        if status in {"processing", "requires_action", "requires_payment_method", "pending", "created"}:
+            return "open"
+        return "unknown"
+
     async def _reconcile_one(self, order: Order) -> bool:
         payment_id = order.metadata.get("payment_intent_id", order.checkout_id)
         expected = order.metadata.get("refund_expected_minor", order.total_minor)
         if not order.metadata.get("refund_operation"):
+            state = await self._payment_state(order) if order.metadata.get("payment_intent_id") else "unknown"
+            if state == "open":
+                return False
+            if state == "not_paid":
+                order.payment_status = PaymentStatus.PENDING
+                await self.orders.repository.save(order)
+                return True
             operation = f"shop:refund:{order.id}:1"
             refund = await self.financial.refund(payment_id, order.total_minor, operation)
             order.metadata["refund_operation"] = operation
@@ -171,6 +192,8 @@ class FinanceService:
             reward = self.rewards.from_metadata(order.metadata["rewards"])
             if not reward.consumption_id:
                 await self.rewards.release(reward)
+        unpaid = (order.fulfillment_status == FulfillmentStatus.PAYMENT_PENDING
+                  and order.payment_status == PaymentStatus.PENDING)
         order.transition(FulfillmentStatus.CANCELLED, reason=reason, actor=actor)
         order.payment_status = PaymentStatus.REFUND_PENDING
         if self.products:
@@ -179,6 +202,13 @@ class FinanceService:
         if cancel_delivery and self.delivery and order.delivery_id:
             await self.delivery.cancel_delivery(order.delivery_id, f"shop:cancel-delivery:{order.id}:1")
         await self.orders.repository.save(order)
+        if unpaid:
+            state = await self._payment_state(order) if order.metadata.get("payment_intent_id") else "not_paid"
+            if state == "not_paid":
+                order.payment_status = PaymentStatus.PENDING  # nothing was received: nothing to refund
+                await self.orders.repository.save(order)
+            if state in {"not_paid", "open"}:
+                return order  # an open payment is refunded by the sweep if it ever succeeds
         payment_id = order.metadata.get("payment_intent_id", order.checkout_id)
         if order.metadata.get("refund_operation") != f"shop:refund:{order.id}:1":
             operation = f"shop:refund:{order.id}:1"

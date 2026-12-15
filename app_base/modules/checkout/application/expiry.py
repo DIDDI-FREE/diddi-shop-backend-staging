@@ -32,14 +32,26 @@ class UnpaidOrderExpiryService:
                 continue
             seen.add(order.checkout_id)
             try:
-                if await self._expire_checkout(order.checkout_id):
+                if await self._expire_checkout(order):
                     expired += 1
             except Exception:
                 logger.exception("Unpaid checkout expiry failed", extra={"checkout_id": order.checkout_id})
         return expired
 
-    async def _expire_checkout(self, checkout_id: str) -> bool:
-        checkout = await self.checkout_service.get(checkout_id)
+    async def _abandon(self, order) -> bool:
+        """An order whose checkout was never saved: nobody can pay it."""
+        for line in order.metadata.get("lines", []):
+            # Same key as the checkout rollback: stock already given back is not given twice.
+            await self.checkout_service.products.apply_stock(
+                line["product_id"], line["quantity"], f"rollback:{order.checkout_id}:product:{line['product_id']}"
+            )
+        await self.order_service.transition(order.id, FulfillmentStatus.CANCELLED, "checkout.abandoned", "system")
+        return True
+
+    async def _expire_checkout(self, order) -> bool:
+        if await self.checkout_service.checkouts.get(order.checkout_id) is None:
+            return await self._abandon(order)
+        checkout = await self.checkout_service.get(order.checkout_id)
         if checkout.status == CheckoutStatus.PAYMENT_SUCCEEDED:
             return False
         if checkout.status == CheckoutStatus.PAYMENT_FAILED or not checkout.payment_intent_id:
