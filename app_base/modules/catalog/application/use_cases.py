@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from uuid import uuid4
 
 from app_base.core.errors import ConflictError, ForbiddenError, NotFoundError
@@ -14,6 +16,12 @@ from app_base.modules.shops.domain.entities import ShopRepository, ShopStatus
 from app_base.shared_kernel.money import ceil_xof
 
 
+logger = logging.getLogger("diddi_shop.catalog")
+
+MAX_CACHED_PHOTO_URLS = 10_000
+PHOTO_LOOKUPS_AT_ONCE = 8
+
+
 class CatalogService:
     def __init__(
         self, repository: ProductRepository, shops: ShopRepository, files=None, *, digital_enabled: bool = False
@@ -22,6 +30,7 @@ class CatalogService:
         self.shops = shops
         self.files = files
         self.digital_enabled = digital_enabled
+        self._photo_urls: dict[str, str] = {}  # a public photo address never changes: ask DiddiFiles once
 
     async def create(
         self, owner_id: str, shop_id: str, title: str, description: str, price_minor: int, stock: int | None,
@@ -227,10 +236,33 @@ class CatalogService:
             await self.repository.save(product)
         return session
 
-    async def photo_urls(self, product: Product) -> list[str]:
+    async def photo_entries(self, products: list[Product]) -> dict[str, list[tuple[str, str]]]:
+        """(file id, address) of every photo of these products. Each address is asked once, a few at a time; a
+        photo whose address cannot be read is left out instead of failing the whole page."""
         if self.files is None:
-            return []
-        return [await self.files.public_or_signed_url(file_id) for file_id in product.photo_file_ids]
+            return {product.id: [] for product in products}
+        missing = {fid for p in products for fid in p.photo_file_ids if fid not in self._photo_urls}
+        gate = asyncio.Semaphore(PHOTO_LOOKUPS_AT_ONCE)
+
+        async def lookup(file_id: str) -> None:
+            async with gate:
+                try:
+                    url = await self.files.public_or_signed_url(file_id)
+                except Exception:
+                    logger.warning("catalog.photo_unavailable", extra={"file_id": file_id})
+                    return
+            if len(self._photo_urls) >= MAX_CACHED_PHOTO_URLS:
+                self._photo_urls.clear()
+            self._photo_urls[file_id] = url
+
+        await asyncio.gather(*(lookup(file_id) for file_id in missing))
+        return {
+            product.id: [(fid, self._photo_urls[fid]) for fid in product.photo_file_ids if fid in self._photo_urls]
+            for product in products
+        }
+
+    async def photo_urls(self, product: Product) -> list[str]:
+        return [url for _file_id, url in (await self.photo_entries([product]))[product.id]]
 
     async def decrement(self, product_id: str, quantity: int, operation_id: str) -> Product:
         return await self.repository.apply_stock(product_id, -quantity, operation_id)

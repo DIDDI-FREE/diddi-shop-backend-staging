@@ -1,12 +1,10 @@
 """The protected reader: the buyer sees page images with their own watermark, never the file."""
 
 import logging
-from collections import deque
-from collections.abc import Callable
 from datetime import UTC, datetime
-from time import monotonic
 
 from app_base.core.errors import NotFoundError, RateLimitedError
+from app_base.core.rate_limit import SlidingWindowLimiter
 from app_base.modules.catalog.domain.entities import ProductRepository
 from app_base.modules.library.application.ports import DocumentStore, PageRenderer
 from app_base.modules.library.domain.entities import Entitlement, EntitlementRepository, EntitlementStatus
@@ -15,23 +13,7 @@ from app_base.modules.orders.domain.interfaces import OrderRepository
 logger = logging.getLogger("diddi_shop.reader")
 
 
-class PageRateLimiter:
-    """At most ``limit`` pages a minute for one reader: a person turns pages, a script copies a book."""
-
-    def __init__(self, limit: int, clock: Callable[[], float] = monotonic) -> None:
-        self.limit = limit
-        self.clock = clock
-        self._hits: dict[str, deque[float]] = {}
-
-    def allow(self, key: str) -> bool:
-        now = self.clock()
-        hits = self._hits.setdefault(key, deque())
-        while hits and now - hits[0] > 60:
-            hits.popleft()
-        if len(hits) >= self.limit:
-            return False
-        hits.append(now)
-        return True
+PageRateLimiter = SlidingWindowLimiter  # 120 pages a minute: a person turns pages, a script copies a book
 
 
 class ReaderService:

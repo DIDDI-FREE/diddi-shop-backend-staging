@@ -7,6 +7,7 @@ from app_base.core.api_contracts import (
     shop_response,
 )
 from app_base.core.auth_deps import Actor, current_actor, optional_actor
+from app_base.core.public_limits import public_rate_limit
 from app_base.modules.shops.application.use_cases import ShopService
 from app_base.modules.shops.domain.entities import Shop
 from app_base.modules.shops.presentation.schemas import (
@@ -74,7 +75,7 @@ async def attach_shop_logo(
     return await _own_view(await service.attach_logo(actor.subject, shop_id, body.file_id), service)
 
 
-@router.get("/{shop_id}", response_model=ShopResponse)
+@router.get("/{shop_id}", response_model=ShopResponse, dependencies=[Depends(public_rate_limit)])
 async def get_shop(
     shop_id: str,
     actor: Actor | None = Depends(optional_actor),

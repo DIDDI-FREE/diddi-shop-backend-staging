@@ -10,6 +10,7 @@ from app_base.core.api_contracts import (
     UploadSessionResponse,
     product_response,
 )
+from app_base.core.public_limits import public_rate_limit
 from app_base.core.auth_deps import Actor, current_actor, optional_actor
 from app_base.modules.catalog.application.documents import DigitalDocumentService
 from app_base.modules.catalog.application.use_cases import CatalogService
@@ -68,7 +69,7 @@ async def create_product(shop_id: str, body: CreateProductRequest, actor: Actor 
     return product_response(await service.create(actor.subject, shop_id, **body.model_dump()))
 
 
-@router.get("/products", response_model=ProductListResponse)
+@router.get("/products", response_model=ProductListResponse, dependencies=[Depends(public_rate_limit)])
 async def list_products(
     category: str | None = Query(default=None),
     search: str | None = Query(default=None, max_length=120),
@@ -77,13 +78,14 @@ async def list_products(
     service: CatalogService = Depends(catalog_service),
 ):
     products, next_cursor = _page(await service.list_published(category=category, search=search), limit, cursor)
+    photos = await service.photo_entries(products)
     return {
-        "items": [product_response(product, await service.photo_urls(product)) for product in products],
+        "items": [product_response(p, [url for _fid, url in photos[p.id]]) for p in products],
         "next_cursor": next_cursor,
     }
 
 
-@router.get("/shops/{shop_id}/products", response_model=ProductListResponse)
+@router.get("/shops/{shop_id}/products", response_model=ProductListResponse, dependencies=[Depends(public_rate_limit)])
 async def list_shop_products(
     shop_id: str,
     category: str | None = Query(default=None),
@@ -95,8 +97,9 @@ async def list_shop_products(
     products, next_cursor = _page(
         await service.list_published(shop_id=shop_id, category=category, search=search), limit, cursor,
     )
+    photos = await service.photo_entries(products)
     return {
-        "items": [product_response(product, await service.photo_urls(product)) for product in products],
+        "items": [product_response(p, [url for _fid, url in photos[p.id]]) for p in products],
         "next_cursor": next_cursor,
     }
 
@@ -176,23 +179,18 @@ async def attach_product_document(
     return product_response(await service.attach(actor.subject, product_id, body.file_id))
 
 
-@router.get("/products/{product_id}/photos", response_model=ProductPhotoListResponse)
+@router.get("/products/{product_id}/photos", response_model=ProductPhotoListResponse, dependencies=[Depends(public_rate_limit)])
 async def get_product_photos(
     product_id: str,
     actor: Actor | None = Depends(optional_actor),
     service: CatalogService = Depends(catalog_service),
 ):
     product = await service.get_visible(product_id, *_viewer(actor))
-    urls = await service.photo_urls(product)
-    return {
-        "items": [
-            {"file_id": file_id, "url": url}
-            for file_id, url in zip(product.photo_file_ids, urls, strict=True)
-        ]
-    }
+    entries = (await service.photo_entries([product]))[product.id]
+    return {"items": [{"file_id": file_id, "url": url} for file_id, url in entries]}
 
 
-@router.get("/products/{product_id}", response_model=ProductResponse)
+@router.get("/products/{product_id}", response_model=ProductResponse, dependencies=[Depends(public_rate_limit)])
 async def get_product(
     product_id: str,
     actor: Actor | None = Depends(optional_actor),
