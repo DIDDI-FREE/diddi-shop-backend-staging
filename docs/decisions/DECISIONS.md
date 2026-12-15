@@ -1555,3 +1555,19 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Demandeur (périmètre et protection) ; Agent.
 - Impact : `modules/catalog`, `integrations/diddifiles.py`, `docker-compose.yml`, `pypdfium2`. Dépend du ticket 595 pour
   un dépôt réel.
+
+## D-111 — Produits digitaux, lot 2 : achat et accès
+
+- Date : 2026-12-15
+- Phase / sous-lot : produits digitaux, lot 2
+- Décision : une commande par couple (boutique, type). Une commande digitale passe de `PAYMENT_PENDING` à `DELIVERED` au
+  paiement (refusé au physique), sans devis, sans adresse ni confirmation vendeur. Le crédit vendeur, la date de
+  livraison et le fait Rewards suivent comme pour une livraison. L'accès est une ligne `digital_entitlements`, unique par
+  (commande, produit), qui fige le fichier acheté ; une reprise toutes les minutes l'accorde si un arrêt a interrompu la
+  livraison. Un produit digital s'achète une fois (quantité 1, refus si déjà possédé). Le stock n'est jamais touché.
+- Pourquoi : plan `tasks/DIGITAL-PRODUCTS-PLAN-2026-12-14.md`, validé par le demandeur.
+- Alternatives écartées : stocker l'identifiant du fichier dans les lignes de commande (renvoyées au client) ; une file
+  d'événements pour l'accès (une table et une reprise suffisent).
+- Source : Demandeur ; Agent.
+- Impact : migration `0007` (colonne `orders.kind`, table `digital_entitlements`), `modules/library`, checkout, panier,
+  commandes. Toujours derrière `DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED`. Les remboursements et la lecture suivent (lots 3, 4).

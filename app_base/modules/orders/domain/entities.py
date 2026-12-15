@@ -7,6 +7,11 @@ from app_base.core.errors import InvalidTransitionError
 from app_base.shared_kernel.currency import require_xof
 
 
+class OrderKind(StrEnum):
+    PHYSICAL = "physical"
+    DIGITAL = "digital"  # paid, then delivered at once: nothing is shipped
+
+
 class FulfillmentStatus(StrEnum):
     PAYMENT_PENDING = "PAYMENT_PENDING"
     TO_CONFIRM = "TO_CONFIRM"
@@ -64,12 +69,14 @@ class Order:
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     seller_confirmation_deadline: str | None = None
     status_history: list[dict[str, Any]] = field(default_factory=list)
+    kind: OrderKind = OrderKind.PHYSICAL
 
     def __post_init__(self) -> None:
         require_xof(self.currency)
         # JSON stores strings; every loaded aggregate must recover domain enums.
         self.fulfillment_status = FulfillmentStatus(self.fulfillment_status)
         self.payment_status = PaymentStatus(self.payment_status)
+        self.kind = OrderKind(self.kind)
         if self.seller_confirmation_deadline is None:
             try:
                 created = datetime.fromisoformat(self.created_at)
@@ -77,8 +84,15 @@ class Order:
             except ValueError:
                 self.seller_confirmation_deadline = None
 
+    def stock_lines(self) -> list[dict[str, Any]]:
+        """The lines that took stock: a digital product has none."""
+        return [line for line in self.metadata.get("lines", []) if not line.get("digital")]
+
     def transition(self, target: FulfillmentStatus, *, reason: str, actor: str) -> dict[str, Any]:
-        if target not in ALLOWED_TRANSITIONS.get(self.fulfillment_status, set()):
+        allowed = set(ALLOWED_TRANSITIONS.get(self.fulfillment_status, set()))
+        if self.kind == OrderKind.DIGITAL and self.fulfillment_status == FulfillmentStatus.PAYMENT_PENDING:
+            allowed = (allowed - {FulfillmentStatus.TO_CONFIRM}) | {FulfillmentStatus.DELIVERED}
+        if target not in allowed:
             raise InvalidTransitionError(f"{self.fulfillment_status} -> {target} is not allowed")
         previous = self.fulfillment_status
         self.fulfillment_status = target

@@ -40,7 +40,7 @@ class UnpaidOrderExpiryService:
 
     async def _abandon(self, order) -> bool:
         """An order whose checkout was never saved: nobody can pay it."""
-        for line in order.metadata.get("lines", []):
+        for line in order.stock_lines():
             # Same key as the checkout rollback: stock already given back is not given twice.
             await self.checkout_service.products.apply_stock(
                 line["product_id"], line["quantity"], f"rollback:{order.checkout_id}:product:{line['product_id']}"

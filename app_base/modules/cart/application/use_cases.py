@@ -1,13 +1,17 @@
 
 from app_base.core.errors import ConflictError, InsufficientStockError, NotFoundError
 from app_base.modules.cart.domain.entities import Cart, CartLine, CartRepository
-from app_base.modules.catalog.domain.entities import ProductRepository
+from app_base.modules.catalog.domain.entities import ProductKind, ProductRepository
+from app_base.modules.library.domain.entities import EntitlementRepository
 
 
 class CartService:
-    def __init__(self, repository: CartRepository, products: ProductRepository):
+    def __init__(
+        self, repository: CartRepository, products: ProductRepository, library: EntitlementRepository | None = None
+    ):
         self.repository = repository
         self.products = products
+        self.library = library
 
     async def get(self, customer_id: str) -> Cart:
         return await self.repository.get_or_create(customer_id)
@@ -45,6 +49,14 @@ class CartService:
         if product.status.value != "published":
             raise ConflictError("product is not purchasable")
         cart = await self.get(customer_id)
+        if product.kind == ProductKind.DIGITAL:
+            # Bought once, whatever the number asked: nothing to count, nothing to run out of.
+            if self.library is not None and await self.library.owns(customer_id, product_id):
+                raise ConflictError("you already own this product")
+            if not any(line.product_id == product_id for line in cart.lines):
+                cart.lines.append(CartLine(product.id, product.shop_id, 1))
+                await self.repository.save(cart)
+            return cart
         for line in cart.lines:
             if line.product_id == product_id:
                 if product.stock < line.quantity + quantity:
@@ -82,6 +94,10 @@ class CartService:
         product = await self.products.get(product_id)
         if product is None or product.status.value != "published":
             raise ConflictError("product is not purchasable")
+        if product.kind == ProductKind.DIGITAL:
+            if quantity != 1:
+                raise ConflictError("a digital product is bought once")
+            return cart
         if product.stock < quantity:
             raise InsufficientStockError(
                 "Stock insuffisant",
