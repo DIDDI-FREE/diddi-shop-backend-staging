@@ -110,7 +110,15 @@ async def get_claim(
     claim = await request.app.state.claim_repository.get_for_order(order_id)
     if claim is None:
         raise HTTPException(status_code=404, detail="claim not found")
-    return claim_response(claim)
+    body = claim_response(claim)
+    if actor.actor_type in {"admin", "support", "service"}:
+        entitlements = await request.app.state.entitlement_repository.list_for_order(order_id)
+        body["document_reading"] = [
+            {"product_id": e.product_id, "status": e.status.value, "page_count": e.document_pages,
+             "first_read_at": e.first_read_at, "pages_read": e.pages_read}
+            for e in entitlements
+        ] or None
+    return body
 
 
 @router.post("/orders/{order_id}/evidence/upload-session", response_model=UploadSessionResponse)

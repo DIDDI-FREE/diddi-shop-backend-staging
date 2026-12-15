@@ -37,6 +37,12 @@ class DigitalFulfilment:
             await self.wallet.credit_delivered_order(order)
         await self.grant(order)
 
+    async def on_digital_refunded(self, order: Order) -> None:
+        """A full refund ends the access. A partial one does not: the buyer keeps what was not refunded."""
+        revoked = await self.entitlements.revoke_for_order(order.id)
+        if revoked:
+            logger.info("Digital access revoked", extra={"order_id": order.id, "count": revoked})
+
     async def grant(self, order: Order) -> int:
         granted = 0
         for product_id, document in (order.metadata.get("digital_documents") or {}).items():
