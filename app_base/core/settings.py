@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     internal_request_timeout_seconds: float = 10.0
     # Safety net on the open catalogue routes, per signed-in account or visitor address, per minute.
     public_requests_per_minute: int = 300
+    # Usage event batches per minute, per account or visitor address: the app batches, so this is generous.
+    events_batches_per_minute: int = 60
     # PDF products read online. Off until buying and reading exist (plan lot 4).
     digital_products_enabled: bool = False
     digital_fulfilment_interval_seconds: int = 60
