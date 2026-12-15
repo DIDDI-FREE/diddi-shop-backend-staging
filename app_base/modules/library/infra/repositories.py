@@ -1,4 +1,6 @@
-from sqlalchemy import exists, select
+from datetime import UTC, datetime
+
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -24,8 +26,17 @@ class InMemoryEntitlementRepository:
             for e in self.items.values()
         )
 
+    async def get(self, entitlement_id: str) -> Entitlement | None:
+        return next((e for e in self.items.values() if e.id == entitlement_id), None)
+
     async def list_for_buyer(self, buyer_id: str) -> list[Entitlement]:
         return [e for e in self.items.values() if e.buyer_id == buyer_id]
+
+    async def record_read(self, entitlement_id: str) -> None:
+        entitlement = await self.get(entitlement_id)
+        if entitlement is not None:
+            entitlement.first_read_at = entitlement.first_read_at or datetime.now(UTC)
+            entitlement.pages_read += 1
 
     async def order_ids_awaiting_access(self, limit: int) -> list[str]:
         return []  # only the database knows which delivered orders lack access
@@ -66,6 +77,20 @@ class SqlEntitlementRepository:
                 EntitlementRecord.status == EntitlementStatus.ACTIVE.value,
             )))
             return bool(result.scalar())
+
+    async def get(self, entitlement_id: str) -> Entitlement | None:
+        async with self.factory() as session:
+            row = await session.get(EntitlementRecord, entitlement_id)
+            return _entitlement(row) if row else None
+
+    async def record_read(self, entitlement_id: str) -> None:
+        async with self.factory() as session, session.begin():
+            await session.execute(
+                update(EntitlementRecord).where(EntitlementRecord.id == entitlement_id).values(
+                    first_read_at=func.coalesce(EntitlementRecord.first_read_at, datetime.now(UTC)),
+                    pages_read=EntitlementRecord.pages_read + 1,
+                )
+            )
 
     async def list_for_buyer(self, buyer_id: str) -> list[Entitlement]:
         async with self.factory() as session:

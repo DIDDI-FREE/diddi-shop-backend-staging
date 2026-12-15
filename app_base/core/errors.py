@@ -44,6 +44,11 @@ class PaymentReturnInvalidError(ValidationError):
     code = "PAYMENT_RETURN_INVALID"
 
 
+class RateLimitedError(DiddiShopError):
+    code = "RATE_LIMITED"
+    status_code = 429
+
+
 class NotConfiguredError(DiddiShopError):
     code = "NOT_CONFIGURED"
     status_code = 503

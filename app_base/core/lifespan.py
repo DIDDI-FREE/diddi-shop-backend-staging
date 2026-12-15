@@ -44,6 +44,9 @@ from app_base.modules.delivery.infra.repositories import InMemoryDeliveryReposit
 from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
 from app_base.modules.library.application.fulfilment import DigitalFulfilment
+from app_base.modules.library.application.reader import PageRateLimiter, ReaderService
+from app_base.modules.library.infra.document_store import DiskDocumentStore
+from app_base.modules.library.infra.page_renderer import PdfiumPageRenderer
 from app_base.modules.library.infra.repositories import InMemoryEntitlementRepository, SqlEntitlementRepository
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
 from app_base.modules.rewards.application.facts import RewardFactReporter, RewardFactSender
@@ -177,6 +180,14 @@ async def lifespan(app: FastAPI):
         app.state.entitlement_repository,
         app.state.wallet_service,
         seller_release_enabled=app.state.settings.seller_release_enabled,
+    )
+    app.state.reader_service = ReaderService(
+        app.state.entitlement_repository,
+        app.state.order_repository,
+        app.state.product_repository,
+        DiskDocumentStore(app.state.settings.document_cache_dir, app.state.integrations.diddifiles),
+        PdfiumPageRenderer(app.state.settings.reader_max_side_px),
+        PageRateLimiter(app.state.settings.reader_pages_per_minute),
     )
     app.state.order_service = OrderService(
         app.state.order_repository, app.state.outbox, app.state.rewards_service, app.state.reward_facts,

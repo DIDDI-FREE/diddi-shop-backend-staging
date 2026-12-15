@@ -69,6 +69,8 @@ services:
       DIDDI_SHOP_ORDER_SELLER_CONFIRMATION_HOURS: ${DIDDI_SHOP_ORDER_SELLER_CONFIRMATION_HOURS:-24}
       DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED: ${DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED:-false}
       DIDDI_SHOP_DIGITAL_FULFILMENT_INTERVAL_SECONDS: ${DIDDI_SHOP_DIGITAL_FULFILMENT_INTERVAL_SECONDS:-60}
+      DIDDI_SHOP_DOCUMENT_CACHE_DIR: /var/cache/diddishop/documents
+      DIDDI_SHOP_READER_PAGES_PER_MINUTE: ${DIDDI_SHOP_READER_PAGES_PER_MINUTE:-120}
       DIDDI_SHOP_CLAIM_WINDOW_HOURS: ${DIDDI_SHOP_CLAIM_WINDOW_HOURS:-72}
       DIDDI_SHOP_SELLER_RELEASE_DELAY_HOURS: ${DIDDI_SHOP_SELLER_RELEASE_DELAY_HOURS:-72}
       DIDDI_SHOP_SELLER_COMMISSION_BPS: ${DIDDI_SHOP_SELLER_COMMISSION_BPS:-1000}
@@ -103,6 +105,8 @@ services:
     # Keep schema ownership with the API image, as in DiddiFood staging:
     # upgrade the persistent PostgreSQL database before accepting traffic.
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn app_base.main:app --host 0.0.0.0 --port 8000"]
+    volumes:
+      - diddishop-documents:/var/cache/diddishop/documents
     depends_on:
       postgres:
         condition: service_healthy
@@ -149,3 +153,4 @@ networks:
     external: true
 volumes:
   diddishop-postgres:
+  diddishop-documents:

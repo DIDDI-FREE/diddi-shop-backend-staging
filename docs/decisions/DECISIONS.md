@@ -1571,3 +1571,20 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Demandeur ; Agent.
 - Impact : migration `0007` (colonne `orders.kind`, table `digital_entitlements`), `modules/library`, checkout, panier,
   commandes. Toujours derrière `DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED`. Les remboursements et la lecture suivent (lots 3, 4).
+
+## D-112 — Produits digitaux, lot 3 : lecteur protégé
+
+- Date : 2026-12-15
+- Phase / sous-lot : produits digitaux, lot 3
+- Décision : l'acheteur lit des images de pages (WebP, 1800 px au plus) tracées d'un filigrane ; il ne reçoit jamais le
+  PDF ni son identifiant. Le droit est vérifié à chaque page ; le document d'un autre, ou d'un acheteur remboursé, répond
+  404. 120 pages par minute et par lecteur. Le PDF est copié sur un volume du serveur après contrôle de son empreinte,
+  puis rendu avec PDFium et Pillow dans un processus séparé. Le filigrane porte le téléphone de paiement masqué
+  (`+22507****00`), la référence de commande et la date : Shop ne connaît pas le nom de l'acheteur. La lecture du support
+  ne compte pas comme celle de l'acheteur.
+- Pourquoi : demande du demandeur (PDF non téléchargeables) ; plan §2.
+- Alternatives écartées : fichier chiffré lu hors ligne et Readium LCP (le fichier serait téléchargé).
+- Limites assumées : une photo de l'écran n'est pas empêchée ; le limiteur est propre à un processus (un seul
+  actuellement) ; la copie disque n'a pas de purge ; le vendeur n'a pas encore d'aperçu de son propre document.
+- Source : Demandeur ; Agent.
+- Impact : `modules/library`, `docker-compose.yml` (volume `diddishop-documents`), `Pillow`. Aucune migration.

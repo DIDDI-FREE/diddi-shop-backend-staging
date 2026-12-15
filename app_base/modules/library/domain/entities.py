@@ -40,7 +40,13 @@ class EntitlementRepository(Protocol):
         """The buyer holds an active entitlement for this product."""
         ...
 
+    async def get(self, entitlement_id: str) -> Entitlement | None: ...
+
     async def list_for_buyer(self, buyer_id: str) -> list[Entitlement]: ...
+
+    async def record_read(self, entitlement_id: str) -> None:
+        """Note that a page was served: first reading date, and a count the support can see."""
+        ...
 
     async def order_ids_awaiting_access(self, limit: int) -> list[str]:
         """Delivered digital orders that have no entitlement yet (a crash between delivery and grant)."""
