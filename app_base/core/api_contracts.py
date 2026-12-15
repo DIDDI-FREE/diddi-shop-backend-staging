@@ -52,12 +52,16 @@ class ProductListResponse(BaseModel):
 
 class ShopResponse(BaseModel):
     id: str
-    owner_id: str
     name: str
-    pickup_address: str
-    pickup_latitude: float
-    pickup_longitude: float
     status: Literal["active", "suspended"]
+    description: str = ""
+    city: str = ""
+    logo_url: str | None = None
+    # Private: only the owner and the operators receive them; a visitor gets null.
+    owner_id: str | None = None
+    pickup_address: str | None = None
+    pickup_latitude: float | None = None
+    pickup_longitude: float | None = None
 
 
 class ShopListResponse(BaseModel):
@@ -494,16 +498,24 @@ def product_response(product: Product, photo_urls: list[str] | None = None) -> d
     }
 
 
-def shop_response(shop: Shop) -> dict[str, Any]:
-    return {
+def shop_response(shop: Shop, *, private: bool = False, logo_url: str | None = None) -> dict[str, Any]:
+    """The public page of a shop; `private` adds what only its owner and the operators may see."""
+    body: dict[str, Any] = {
         "id": shop.id,
-        "owner_id": shop.owner_id,
         "name": shop.name,
-        "pickup_address": shop.pickup_address,
-        "pickup_latitude": shop.pickup_latitude,
-        "pickup_longitude": shop.pickup_longitude,
         "status": shop.status.value,
+        "description": shop.description,
+        "city": shop.city,
+        "logo_url": logo_url,
     }
+    if private:
+        body |= {
+            "owner_id": shop.owner_id,
+            "pickup_address": shop.pickup_address,
+            "pickup_latitude": shop.pickup_latitude,
+            "pickup_longitude": shop.pickup_longitude,
+        }
+    return body
 
 
 def cart_response(

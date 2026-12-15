@@ -109,7 +109,7 @@ async def lifespan(app: FastAPI):
         if app.state.settings.environment == "development"
         else SqlEntitlementRepository(app.state.db_session_factory)
     )
-    app.state.shop_service = ShopService(app.state.shop_repository)
+    app.state.shop_service = ShopService(app.state.shop_repository, app.state.integrations.diddifiles)
     app.state.wallet_repository = (
         InMemoryWalletRepository()
         if app.state.settings.environment == "development"
