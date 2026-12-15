@@ -197,7 +197,7 @@ class FinanceService:
         order.transition(FulfillmentStatus.CANCELLED, reason=reason, actor=actor)
         order.payment_status = PaymentStatus.REFUND_PENDING
         if self.products:
-            for line in order.metadata.get("lines", []):
+            for line in order.stock_lines():
                 await self.products.apply_stock(line["product_id"], line["quantity"], f"cancel:{order.id}:product:{line['product_id']}")
         if cancel_delivery and self.delivery and order.delivery_id:
             await self.delivery.cancel_delivery(order.delivery_id, f"shop:cancel-delivery:{order.id}:1")

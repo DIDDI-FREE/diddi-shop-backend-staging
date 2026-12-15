@@ -3,11 +3,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from app_base.core.errors import ConflictError
+from app_base.core.errors import ConflictError, ValidationError
 from app_base.modules.cart.domain.entities import CartRepository
-from app_base.modules.catalog.domain.entities import ProductRepository
+from app_base.modules.catalog.domain.entities import ProductKind, ProductRepository
 from app_base.modules.checkout.domain.entities import Checkout, CheckoutRepository, CheckoutStatus
-from app_base.modules.orders.domain.entities import FulfillmentStatus, Order
+from app_base.modules.library.domain.entities import EntitlementRepository
+from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, OrderKind
 from app_base.modules.orders.domain.financial import build_financial_snapshot
 from app_base.modules.orders.domain.interfaces import OrderRepository
 from app_base.modules.rewards.application.use_cases import RewardsService
@@ -78,6 +79,7 @@ class CheckoutApplicationService:
     diddisend_sender_email: str = ""
     payment_return_url: str | None = DEFAULT_PAYMENT_RETURN_URL
     payment_return_target: str | None = None
+    library: EntitlementRepository | None = None
 
     def _payment_return(self, *sources: dict) -> PaymentReturnOptions:
         for source in sources:
@@ -105,18 +107,23 @@ class CheckoutApplicationService:
             "payment_provider_status": payment.get("provider_status") or payment.get("status"),
         }
 
-    async def _load_groups(self, customer_id: str) -> dict[str, list[dict]]:
+    async def _load_groups(self, customer_id: str) -> dict[tuple[str, str], list[dict]]:
         cart = await self.carts.get_or_create(customer_id)
         if not cart.lines:
             raise ConflictError("cart is empty")
-        grouped: dict[str, list[dict]] = {}
+        grouped: dict[tuple[str, str], list[dict]] = {}
         for line in cart.lines:
             product = await self.products.get(line.product_id)
             if product is None or product.status.value != "published":
                 raise ConflictError("cart contains an unavailable product")
-            if product.stock < line.quantity:
+            if product.kind == ProductKind.DIGITAL:
+                if line.quantity != 1 or not product.document_file_id:
+                    raise ConflictError("cart contains an unavailable product")
+                if self.library is not None and await self.library.owns(customer_id, product.id):
+                    raise ConflictError("you already own this product")
+            elif product.stock < line.quantity:
                 raise ConflictError("cart contains insufficient stock")
-            grouped.setdefault(product.shop_id, []).append({
+            grouped.setdefault((product.shop_id, product.kind.value), []).append({
                 "product": product,
                 "product_id": product.id,
                 "quantity": line.quantity,
@@ -124,22 +131,40 @@ class CheckoutApplicationService:
             })
         return grouped
 
-    async def _quote_groups(self, grouped: dict[str, list[dict]], delivery_context: dict) -> list[dict]:
+    async def require_delivery_details(self, customer_id: str, context: dict) -> None:
+        """Only a physical product is delivered, so only a cart holding one needs a recipient and an address."""
+        grouped = await self._load_groups(customer_id)
+        if not any(kind == "physical" for _shop, kind in grouped):
+            return
+        location = context.get("dropoff_location") or {}
+        if not context.get("recipient_name") or not location.get("address") or location.get("lat") is None:
+            raise ValidationError("recipient_name and the drop-off address are required for physical products")
+
+    async def _delivery_for(
+        self, shop_id: str, kind: str, lines: list[dict], context: dict, *, empty_as_none: bool = False
+    ) -> tuple[object, dict, int]:
+        """The shop, the quote context and the delivery fee; a digital product is not delivered."""
+        if kind == "digital":
+            return None, dict(context), 0
+        shop = await self.shops.get(shop_id) if self.shops is not None else None
+        quote_context = dict(context)
+        if shop is not None:
+            quote_context.setdefault("pickup_location", {
+                "lat": shop.pickup_latitude,
+                "lng": shop.pickup_longitude,
+                "address": shop.pickup_address,
+            })
+        fee = await self.delivery_quotes.quote(shop_id, lines, (quote_context or None) if empty_as_none else quote_context)
+        return shop, quote_context, ceil_xof(fee)
+
+    async def _quote_groups(self, grouped: dict[tuple[str, str], list[dict]], delivery_context: dict) -> list[dict]:
         breakdowns = []
-        for shop_id, lines in grouped.items():
+        for (shop_id, kind), lines in grouped.items():
             items_total = sum(item["product"].price_minor * item["quantity"] for item in lines)
-            shop = await self.shops.get(shop_id) if self.shops is not None else None
-            quote_context = dict(delivery_context)
-            if shop is not None:
-                quote_context.setdefault("pickup_location", {
-                    "lat": shop.pickup_latitude,
-                    "lng": shop.pickup_longitude,
-                    "address": shop.pickup_address,
-                })
-            delivery_fee = await self.delivery_quotes.quote(shop_id, lines, quote_context)
-            delivery_fee = ceil_xof(delivery_fee)
+            _shop, _context, delivery_fee = await self._delivery_for(shop_id, kind, lines, delivery_context)
             breakdowns.append({
                 "shop_id": shop_id,
+                "kind": kind,
                 "subtotal_minor": items_total,
                 "delivery_fee_minor": delivery_fee,
                 "discount_minor": 0,
@@ -174,18 +199,12 @@ class CheckoutApplicationService:
         discount_total = 0
         breakdowns: list[dict] = []
         try:
-            for shop_id, lines in grouped.items():
+            for (shop_id, kind), lines in grouped.items():
+                digital = kind == "digital"
                 items_total = sum(item["product"].price_minor * item["quantity"] for item in lines)
-                shop = await self.shops.get(shop_id) if self.shops is not None else None
-                quote_context = dict(delivery_context or {})
-                if shop is not None:
-                    quote_context.setdefault("pickup_location", {
-                        "lat": shop.pickup_latitude,
-                        "lng": shop.pickup_longitude,
-                        "address": shop.pickup_address,
-                    })
-                delivery_fee = await self.delivery_quotes.quote(shop_id, lines, quote_context or None)
-                delivery_fee = ceil_xof(delivery_fee)
+                shop, quote_context, delivery_fee = await self._delivery_for(
+                    shop_id, kind, lines, delivery_context, empty_as_none=True
+                )
                 order_id = str(uuid4())
                 initial_total = items_total + delivery_fee
                 reward_reservation = None
@@ -206,13 +225,14 @@ class CheckoutApplicationService:
                 discount_total += reward_discount
                 breakdowns.append({
                     "shop_id": shop_id,
+                    "kind": kind,
                     "subtotal_minor": items_total,
                     "delivery_fee_minor": delivery_fee,
                     "discount_minor": reward_discount,
                     "total_minor": final_total,
                 })
                 created_at = datetime.now(UTC)
-                for item in lines:
+                for item in ([] if digital else lines):
                     await self.products.apply_stock(
                         item["product"].id,
                         -item["quantity"],
@@ -271,9 +291,28 @@ class CheckoutApplicationService:
                             "payment_method": quote_context.get("payment_method", "wave"),
                         },
                     },
+                    kind=OrderKind(kind),
                     created_at=created_at.isoformat(),
                     seller_confirmation_deadline=(created_at + timedelta(hours=self.seller_confirmation_hours)).isoformat(),
                 )
+                if digital:
+                    # Nothing is shipped: the buyer is all that Rewards, claims and the wallet need to know.
+                    order.metadata["delivery_request"] = {
+                        "customer_user_id": customer_id,
+                        "recipient_user_id": customer_id,
+                        "payment_method": quote_context.get("payment_method", "wave"),
+                    }
+                    for entry in order.metadata["lines"]:
+                        entry["digital"] = True
+                    # The version bought: a later replacement of the file does not change this purchase.
+                    order.metadata["digital_documents"] = {
+                        item["product"].id: {
+                            "file_id": item["product"].document_file_id,
+                            "pages": item["product"].document_pages,
+                            "sha256": item["product"].document_sha256,
+                        }
+                        for item in lines
+                    }
                 await self.orders.create(order)
                 created_orders.append(order)
                 total += order.total_minor
@@ -301,7 +340,7 @@ class CheckoutApplicationService:
                             extra={"reservation_id": reservation.reservation_id},
                         )
             for order in created_orders:
-                for line in order.metadata.get("lines", []):
+                for line in order.stock_lines():
                     await self.products.apply_stock(
                         line["product_id"],
                         line["quantity"],
@@ -401,7 +440,7 @@ class CheckoutApplicationService:
             order = await self.orders.get(order_id)
             if order is None or order.fulfillment_status != FulfillmentStatus.CANCELLED:
                 continue
-            for line in order.metadata.get("lines", []):
+            for line in order.stock_lines():
                 await self.products.apply_stock(
                     line["product_id"],
                     line["quantity"],

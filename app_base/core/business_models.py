@@ -50,6 +50,7 @@ class OrderRecord(Base):
     checkout_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
     fulfillment_status: Mapped[str] = mapped_column(String(64), nullable=False)
     payment_status: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), index=True, nullable=False, default="physical", server_default="physical")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     payload: Mapped[str] = mapped_column(Text, nullable=False)
 

@@ -1,5 +1,7 @@
 from app_base.core.errors import NotFoundError
-from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, PaymentStatus
+from typing import Protocol
+
+from app_base.modules.orders.domain.entities import FulfillmentStatus, Order, OrderKind, PaymentStatus
 from app_base.modules.orders.domain.financial import snapshot_of
 from app_base.modules.orders.domain.interfaces import OrderRepository
 from app_base.modules.rewards.application.facts import RewardFactReporter
@@ -16,6 +18,10 @@ def seller_net_minor_or_zero(order: Order) -> int:
     return order.metadata.get("professional_payout_minor", 0)
 
 
+class DigitalDeliveryPort(Protocol):
+    async def on_digital_delivered(self, order: Order) -> None: ...
+
+
 class OrderService:
     def __init__(
         self,
@@ -23,11 +29,13 @@ class OrderService:
         outbox: list[OutboxMessage],
         rewards: RewardsService | None = None,
         facts: RewardFactReporter | None = None,
+        digital_delivery: DigitalDeliveryPort | None = None,
     ):
         self.repository = repository
         self.outbox = outbox
         self.rewards = rewards
         self.facts = facts
+        self.digital_delivery = digital_delivery
 
     async def get(self, order_id: str) -> Order:
         order = await self.repository.get(order_id)
@@ -75,6 +83,11 @@ class OrderService:
             order.payment_status = PaymentStatus.HELD
             if order.fulfillment_status == FulfillmentStatus.PAYMENT_PENDING:
                 await self._confirm_reward(order, payload)
+                if order.kind == OrderKind.DIGITAL:
+                    delivered = await self._transition(order, FulfillmentStatus.DELIVERED, "payment.succeeded", "diddipay")
+                    if self.digital_delivery is not None:
+                        await self.digital_delivery.on_digital_delivered(delivered)
+                    return delivered
                 return await self._transition(order, FulfillmentStatus.TO_CONFIRM, "payment.succeeded", "diddipay")
             await self.repository.save(order)
             return order

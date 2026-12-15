@@ -200,6 +200,7 @@ class SqlOrderRepository:
                 checkout_id=order.checkout_id,
                 fulfillment_status=order.fulfillment_status.value,
                 payment_status=order.payment_status.value,
+                kind=order.kind.value,
                 version=order.version,
                 payload=_dump(order),
             ))

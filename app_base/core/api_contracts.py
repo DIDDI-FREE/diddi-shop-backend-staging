@@ -110,6 +110,7 @@ class SellerEarningsResponse(BaseModel):
 
 class OrderResponse(BaseModel):
     id: str
+    kind: Literal["physical", "digital"] = "physical"
     shop_id: str
     checkout_id: str
     total_minor: XofAmount
@@ -211,6 +212,7 @@ class CheckoutResponse(BaseModel):
 
 class CheckoutShopBreakdownResponse(BaseModel):
     shop_id: str
+    kind: Literal["physical", "digital"] = "physical"
     subtotal_minor: XofAmount = Field(ge=0)
     delivery_fee_minor: XofAmount = Field(ge=0)
     discount_minor: XofAmount = Field(ge=0)
@@ -562,6 +564,7 @@ def order_response(order: Order, *, seller_view: bool = False) -> dict[str, Any]
         delivered_at = delivered_at.isoformat()
     return {
         "id": order.id,
+        "kind": order.kind.value,
         "shop_id": order.shop_id,
         "checkout_id": order.checkout_id,
         "total_minor": order.total_minor,

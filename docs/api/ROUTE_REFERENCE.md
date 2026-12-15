@@ -268,6 +268,10 @@ Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/sell
 - Effet : passe le produit à `retired`, état terminal côté catalogue.
 - Réponse : `ProductResponse`.
 
+Produits digitaux (voir plus haut) : `recipient_name` et les champs `dropoff_*` ne sont requis que si le panier
+contient un produit physique (422 sinon). Un panier mixte donne une commande par type ; `OrderResponse.kind` et
+`shop_breakdowns[].kind` valent `physical` ou `digital`. Une commande digitale passe à `DELIVERED` dès le paiement.
+
 ### Produits digitaux (désactivés par défaut)
 
 Actifs avec `DIDDI_SHOP_DIGITAL_PRODUCTS_ENABLED=true`, sinon 409. `POST .../products` accepte `kind: "digital"`

@@ -44,6 +44,7 @@ async def create_checkout(
         log_event("checkout.create.replayed", checkout_id=previous.response_body.get("id"))
         return previous.response_body
     context = _delivery_context(body)
+    await service.require_delivery_details(actor.subject, context)
     checkout = await service.create(actor.subject, body.idempotency_key, context or None)
     response = checkout_response(checkout, checkout.payment)
     await store.save(IdempotencyRecord(
@@ -58,11 +59,10 @@ async def create_checkout(
 def _delivery_context(body: CreateCheckoutRequest | CheckoutQuoteRequest) -> dict:
     context = body.model_dump(exclude_none=True)
     context.pop("idempotency_key", None)
-    context["dropoff_location"] = {
-        "lat": context.pop("dropoff_latitude"),
-        "lng": context.pop("dropoff_longitude"),
-        "address": context.pop("dropoff_address"),
-    }
+    lat, lng = context.pop("dropoff_latitude", None), context.pop("dropoff_longitude", None)
+    address = context.pop("dropoff_address", None)
+    if address is not None and lat is not None and lng is not None:
+        context["dropoff_location"] = {"lat": lat, "lng": lng, "address": address}
     return context
 
 
@@ -72,7 +72,9 @@ async def quote_checkout(
     actor: Actor = Depends(current_actor),
     service: CheckoutApplicationService = Depends(checkout_service),
 ):
-    return await service.quote(actor.subject, _delivery_context(body))
+    context = _delivery_context(body)
+    await service.require_delivery_details(actor.subject, context)
+    return await service.quote(actor.subject, context)
 
 
 @router.get("/{checkout_id}", response_model=CheckoutResponse)

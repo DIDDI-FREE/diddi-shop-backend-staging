@@ -43,6 +43,8 @@ from app_base.modules.delivery.application.use_cases import DeliveryService
 from app_base.modules.delivery.infra.repositories import InMemoryDeliveryRepository
 from app_base.modules.finance.application.use_cases import FinanceService
 from app_base.modules.orders.application.services import OrderService
+from app_base.modules.library.application.fulfilment import DigitalFulfilment
+from app_base.modules.library.infra.repositories import InMemoryEntitlementRepository, SqlEntitlementRepository
 from app_base.modules.orders.infra.repositories import InMemoryOrderRepository
 from app_base.modules.rewards.application.facts import RewardFactReporter, RewardFactSender
 from app_base.modules.rewards.application.use_cases import RewardsService
@@ -99,6 +101,11 @@ async def lifespan(app: FastAPI):
         app.state.checkout_repository = SqlCheckoutRepository(app.state.db_session_factory)
         app.state.claim_repository = SqlClaimRepository(app.state.db_session_factory)
         app.state.delivery_repository = SqlDeliveryRepository(app.state.db_session_factory)
+    app.state.entitlement_repository = (
+        InMemoryEntitlementRepository()
+        if app.state.settings.environment == "development"
+        else SqlEntitlementRepository(app.state.db_session_factory)
+    )
     app.state.shop_service = ShopService(app.state.shop_repository)
     app.state.wallet_repository = (
         InMemoryWalletRepository()
@@ -135,7 +142,9 @@ async def lifespan(app: FastAPI):
         PdfiumInspector(),
         enabled=app.state.settings.digital_products_enabled,
     )
-    app.state.cart_service = CartService(app.state.cart_repository, app.state.product_repository)
+    app.state.cart_service = CartService(
+        app.state.cart_repository, app.state.product_repository, app.state.entitlement_repository
+    )
     app.state.rewards_service = RewardsService(app.state.integrations.diddirewards)
     app.state.checkout_service = CheckoutApplicationService(
         carts=app.state.cart_repository,
@@ -154,6 +163,7 @@ async def lifespan(app: FastAPI):
         diddisend_sender_email=app.state.settings.diddisend_sender_email,
         payment_return_url=app.state.settings.diddipay_return_url,
         payment_return_target=app.state.settings.diddipay_return_target,
+        library=app.state.entitlement_repository,
     )
     fact_store = (
         InMemoryRewardFactStore()
@@ -162,8 +172,15 @@ async def lifespan(app: FastAPI):
     )
     app.state.reward_fact_store = fact_store
     app.state.reward_facts = RewardFactReporter(fact_store, app.state.shop_repository)
+    app.state.digital_fulfilment = DigitalFulfilment(
+        app.state.order_repository,
+        app.state.entitlement_repository,
+        app.state.wallet_service,
+        seller_release_enabled=app.state.settings.seller_release_enabled,
+    )
     app.state.order_service = OrderService(
-        app.state.order_repository, app.state.outbox, app.state.rewards_service, app.state.reward_facts
+        app.state.order_repository, app.state.outbox, app.state.rewards_service, app.state.reward_facts,
+        digital_delivery=app.state.digital_fulfilment,
     )
     app.state.delivery_service = DeliveryService(
         app.state.delivery_repository,
@@ -209,6 +226,10 @@ async def lifespan(app: FastAPI):
             if settings.refund_reconciliation_interval_seconds > 0:
                 background.append(asyncio.create_task(run_refund_reconciliation(
                     app.state.finance_service, settings.refund_reconciliation_interval_seconds)))
+            if settings.digital_products_enabled and settings.digital_fulfilment_interval_seconds > 0:
+                background.append(asyncio.create_task(run_periodically(
+                    "grant-digital-access", app.state.digital_fulfilment.repair,
+                    settings.digital_fulfilment_interval_seconds)))
             if settings.rewards_facts_interval_seconds > 0 and settings.diddirewards_base_url:
                 sender = RewardFactSender(
                     fact_store, app.state.integrations.diddirewards,
