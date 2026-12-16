@@ -1736,3 +1736,18 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   en reçoit une refusée (le client doit les enchaîner).
 - Source : testeur (ticket 616) ; Agent.
 - Impact : `modules/library` (lecteur, dessin), `core/console_logging.py`. Aucune migration.
+
+## D-121 — Contrat des produits digitaux : codes distincts, interrupteur de vente, auteur des annulations
+
+- Date : 2026-12-16
+- Phase / sous-lot : produits digitaux, questions de l'équipe application
+- Décision : (1) les lignes de panier portent `kind` et `page_count` ; (2) codes `ALREADY_OWNED`, `DIGITAL_DISABLED`
+  et `PDF_UNREADABLE`, toujours en 409 ; (3) interrupteur coupé : plus aucune vente de produit digital (ajout, fusion,
+  devis, checkout, publication), la lecture de ce qui est payé reste ouverte ; (4) une commande annulée faute de coursier
+  porte `actor: diddisend` au lieu de `buyer`.
+- Pourquoi : l'application devait deviner à partir d'un `CONFLICT` générique ; l'interrupteur ne bloquait que la
+  création ; l'historique attribuait à l'acheteur une annulation qu'il n'avait pas faite.
+- Limites assumées : les produits digitaux publiés restent visibles au catalogue quand la vente est coupée ; les
+  anciennes entrées d'historique ne sont pas réécrites.
+- Source : équipe application ; Demandeur ; Agent.
+- Impact : `modules/cart`, `modules/checkout`, `modules/catalog`, `modules/finance`, `core/errors.py`. Aucune migration.

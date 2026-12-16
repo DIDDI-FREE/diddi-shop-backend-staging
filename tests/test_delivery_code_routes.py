@@ -56,6 +56,7 @@ async def test_no_courier_found_webhook_cancels_order_and_requests_refund():
         assert response.status_code == 200, response.text
         order = await env.orders.get("order")
         assert order.fulfillment_status.value == "CANCELLED"
+        assert order.status_history[-1]["actor"] == "diddisend"
         assert order.payment_status.value == "REFUND_PENDING"
         assert len(refunds) == 1
         env.actor.value = Actor("buyer", "user")

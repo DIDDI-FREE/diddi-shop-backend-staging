@@ -54,8 +54,8 @@ class FinanceService:
         self.wallet = wallet
 
     async def cancel_after_delivery_closed(self, order_id: str, reason: str) -> Order:
-        """Cancel an order whose DiddiSend delivery ended without a courier."""
-        return await self.cancel(order_id, reason, cancel_delivery=False)
+        """Cancel an order whose DiddiSend delivery ended without a courier. DiddiSend is the author, not the buyer."""
+        return await self.cancel(order_id, reason, actor="diddisend", cancel_delivery=False)
 
     def _record_refund(self, order: Order, refund: dict | None, amount: int, claim_id: str | None = None) -> None:
         """Remember what was asked, so a later read of the intent can tell when it is done."""

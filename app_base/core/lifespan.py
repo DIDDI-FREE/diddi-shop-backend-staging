@@ -172,7 +172,8 @@ async def lifespan(app: FastAPI):
         enabled=app.state.settings.digital_products_enabled,
     )
     app.state.cart_service = CartService(
-        app.state.cart_repository, app.state.product_repository, app.state.entitlement_repository
+        app.state.cart_repository, app.state.product_repository, app.state.entitlement_repository,
+        digital_enabled=app.state.settings.digital_products_enabled,
     )
     app.state.rewards_service = RewardsService(app.state.integrations.diddirewards)
     app.state.checkout_service = CheckoutApplicationService(
@@ -193,6 +194,7 @@ async def lifespan(app: FastAPI):
         payment_return_url=app.state.settings.diddipay_return_url,
         payment_return_target=app.state.settings.diddipay_return_target,
         library=app.state.entitlement_repository,
+        digital_enabled=app.state.settings.digital_products_enabled,
         order_events=OrderEventRecorder(usage_events),
     )
     fact_store = (

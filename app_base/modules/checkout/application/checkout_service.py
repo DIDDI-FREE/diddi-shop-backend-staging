@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from app_base.core.errors import ConflictError, ValidationError
+from app_base.core.errors import AlreadyOwnedError, ConflictError, DigitalDisabledError, ValidationError
 from app_base.modules.cart.domain.entities import CartRepository
 from app_base.modules.catalog.domain.entities import ProductKind, ProductRepository
 from app_base.modules.checkout.domain.entities import Checkout, CheckoutRepository, CheckoutStatus
@@ -91,6 +91,7 @@ class CheckoutApplicationService:
     payment_return_target: str | None = None
     library: EntitlementRepository | None = None
     order_events: OrderEventPort | None = None
+    digital_enabled: bool = True
 
     def _payment_return(self, *sources: dict) -> PaymentReturnOptions:
         for source in sources:
@@ -130,8 +131,10 @@ class CheckoutApplicationService:
             if product.kind == ProductKind.DIGITAL:
                 if line.quantity != 1 or not product.document_file_id:
                     raise ConflictError("cart contains an unavailable product")
+                if not self.digital_enabled:
+                    raise DigitalDisabledError("digital products are not available")
                 if self.library is not None and await self.library.owns(customer_id, product.id):
-                    raise ConflictError("you already own this product")
+                    raise AlreadyOwnedError("you already own this product")
             elif product.stock < line.quantity:
                 raise ConflictError("cart contains insufficient stock")
             grouped.setdefault((product.shop_id, product.kind.value), []).append({
