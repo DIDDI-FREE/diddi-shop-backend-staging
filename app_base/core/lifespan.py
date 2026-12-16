@@ -23,6 +23,7 @@ from app_base.modules.analytics.application.collector import EventCollector
 from app_base.modules.analytics.application.retention import UsageRetentionService
 from app_base.modules.analytics.application.server_events import OrderEventRecorder
 from app_base.modules.analytics.infra.repositories import InMemoryUsageEventRepository, SqlUsageEventRepository
+from app_base.core.console_logging import configure_console_logging
 from app_base.core.integration_registry import build_integrations
 from app_base.core.settings import get_settings
 from app_base.core.telemetry import configure_telemetry
@@ -89,6 +90,7 @@ async def lifespan(app: FastAPI):
         audience=app.state.settings.jwt_audience,
         issuer=app.state.settings.diddifreeid_issuer,
     )
+    configure_console_logging()
     app.state.integrations = build_integrations(app.state.settings)
     app.state.db_engine = build_engine(app.state.settings.database_url)
     app.state.db_session_factory = build_session_factory(app.state.db_engine)
