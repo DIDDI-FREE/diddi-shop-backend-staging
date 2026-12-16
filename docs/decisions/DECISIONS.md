@@ -1716,3 +1716,23 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : Demandeur (plan visiteurs) ; Agent.
 - Impact : `modules/analytics` (domaine, collecteur, dépôt, retention), migration `0010_abandoned_carts`. Réglage
   `DIDDI_SHOP_CART_ABANDON_HOURS`.
+
+## D-120 — Lecture de pages en parallèle : refus net au lieu d'une erreur 500 (ticket 616)
+
+- Date : 2026-12-16
+- Phase / sous-lot : produits digitaux, correction
+- Décision : (1) un lecteur ne peut avoir que 3 pages en cours en même temps (`MAX_PAGES_AT_ONCE`), les suivantes
+  reçoivent 429 tout de suite ; (2) la file d'attente du processus qui dessine les pages est limitée à 8 pages, au-delà
+  429 « lecteur occupé » ; (3) le délai de 30 secondes ne compte que le dessin d'une page, plus l'attente de son tour ;
+  (4) les avertissements et erreurs de l'application sont toujours écrits sur la sortie du conteneur, avec leur trace.
+- Pourquoi : cause trouvée dans le code, pas celle supposée dans le ticket (la base de données n'est pas gardée pendant le
+  dessin). Avec 64 demandes à la fois, les pages attendaient leur tour dans le processus unique ; la 30e seconde, l'une
+  dépassait le délai, et l'arrêt du processus faisait échouer toutes celles qui attendaient derrière : une rafale de 500.
+  Les traces manquaient car l'envoi des journaux vers DiddiObserve donne un gestionnaire propre au journal `diddi_shop` :
+  Python n'écrit alors plus rien sur la sortie du conteneur.
+- Alternatives écartées : agrandir le nombre de connexions à la base (sans effet) ; plusieurs processus de dessin
+  (plus de mémoire, à reprendre avec le volume) ; une file sans limite (la lenteur retombe sur les autres lecteurs).
+- Limites assumées : le compte des pages en cours est propre à un processus ; un lecteur qui demande 4 pages d'un coup
+  en reçoit une refusée (le client doit les enchaîner).
+- Source : testeur (ticket 616) ; Agent.
+- Impact : `modules/library` (lecteur, dessin), `core/console_logging.py`. Aucune migration.

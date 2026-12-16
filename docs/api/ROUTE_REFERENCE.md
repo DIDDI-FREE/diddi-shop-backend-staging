@@ -313,7 +313,9 @@ Le PDF n'est jamais envoyé : seulement des images de pages, avec un filigrane p
 - `GET /v1/me/library` : `{ items: [{ id, product_id, title, page_count }] }`, les achats actifs.
 - `GET /v1/library/{entitlement_id}` : même objet pour un achat. 404 si l'achat n'est pas le vôtre ou a été remboursé.
 - `GET /v1/library/{entitlement_id}/pages/{page_number}` : `image/webp`, page `1` à `page_count`, `Cache-Control: no-store`.
-  404 hors de la plage, 429 `RATE_LIMITED` au-delà de 120 pages par minute.
+  404 hors de la plage, 429 `RATE_LIMITED` au-delà de 120 pages par minute, **ou au-delà de 3 pages demandées en même
+  temps par le même lecteur**, ou si le lecteur est occupé (file pleine). Une page prend environ une seconde : le client
+  demande la page affichée puis la suivante, il n'en demande pas dix à la fois. Un 429 n'est pas une erreur, on réessaie.
 - Auth : `JWT` de l'acheteur. Le support et l'administration lisent tout achat.
 
 ### Produits digitaux (désactivés par défaut)

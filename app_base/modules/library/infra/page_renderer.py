@@ -11,9 +11,12 @@ from pathlib import Path
 import pypdfium2 as pdfium
 from PIL import Image, ImageDraw, ImageFont
 
+from app_base.core.errors import RateLimitedError
+
 logger = logging.getLogger("diddi_shop.pdf")
 
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = 30  # for one page to be drawn, not for waiting its turn
+MAX_WAITING = 8  # pages waiting for the single worker; more than that is refused at once
 MAX_SCALE = 2.0
 
 
@@ -49,11 +52,29 @@ def _render(path: str, page_index: int, lines: list[str], max_side: int) -> byte
 
 
 class PdfiumPageRenderer:
-    def __init__(self, max_side_px: int = 1800) -> None:
+    def __init__(self, max_side_px: int = 1800, max_waiting: int = MAX_WAITING) -> None:
         self.max_side_px = max_side_px
+        self.max_waiting = max_waiting
         self._pool: ProcessPoolExecutor | None = None
+        self._turn = asyncio.Semaphore(1)  # one page at a time: the worker is a single process
+        self._waiting = 0
 
     async def render(self, path: Path, page_index: int, watermark: list[str]) -> bytes:
+        # Waiting for the worker must never be counted as drawing time: a long queue would time out the page
+        # being drawn, and stopping the worker would break every page waiting behind it.
+        if self._waiting >= self.max_waiting:
+            raise RateLimitedError("the reader is busy, try again in a moment")
+        self._waiting += 1
+        try:
+            await self._turn.acquire()
+        finally:
+            self._waiting -= 1
+        try:
+            return await self._draw(path, page_index, watermark)
+        finally:
+            self._turn.release()
+
+    async def _draw(self, path: Path, page_index: int, watermark: list[str]) -> bytes:
         self._pool = self._pool or ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"))
         loop = asyncio.get_running_loop()
         call = loop.run_in_executor(self._pool, _render, str(path), page_index, watermark, self.max_side_px)

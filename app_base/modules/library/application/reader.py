@@ -13,6 +13,8 @@ from app_base.modules.orders.domain.interfaces import OrderRepository
 logger = logging.getLogger("diddi_shop.reader")
 
 
+MAX_PAGES_AT_ONCE = 3  # per reader: a person waits for the page on screen, they do not ask 64 at once
+
 PageRateLimiter = SlidingWindowLimiter  # 120 pages a minute: a person turns pages, a script copies a book
 
 
@@ -32,6 +34,7 @@ class ReaderService:
         self.store = store
         self.renderer = renderer
         self.limiter = limiter
+        self._in_flight: dict[str, int] = {}
 
     async def library(self, buyer_id: str) -> list[dict]:
         items = []
@@ -51,10 +54,18 @@ class ReaderService:
         entitlement = await self._readable(entitlement_id, subject, privileged)
         if not 1 <= page_number <= entitlement.document_pages:
             raise NotFoundError("page not found")
+        if self._in_flight.get(subject, 0) >= MAX_PAGES_AT_ONCE:
+            raise RateLimitedError("wait for the pages already requested")
         if not self.limiter.allow(subject):
             raise RateLimitedError("too many pages requested, wait a moment")
-        path = await self.store.path_for(entitlement)
-        image = await self.renderer.render(path, page_number - 1, await self._watermark(entitlement))
+        self._in_flight[subject] = self._in_flight.get(subject, 0) + 1
+        try:
+            path = await self.store.path_for(entitlement)
+            image = await self.renderer.render(path, page_number - 1, await self._watermark(entitlement))
+        finally:
+            self._in_flight[subject] -= 1
+            if not self._in_flight[subject]:
+                del self._in_flight[subject]
         if not privileged:
             await self.entitlements.record_read(entitlement.id)
         return image
