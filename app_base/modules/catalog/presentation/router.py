@@ -1,4 +1,5 @@
 import base64
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -72,12 +73,13 @@ async def create_product(shop_id: str, body: CreateProductRequest, actor: Actor 
 @router.get("/products", response_model=ProductListResponse, dependencies=[Depends(public_rate_limit)])
 async def list_products(
     category: str | None = Query(default=None),
+    kind: Literal["physical", "digital"] | None = Query(default=None),
     search: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=100, ge=1, le=100),
     cursor: str | None = Query(default=None),
     service: CatalogService = Depends(catalog_service),
 ):
-    products, next_cursor = _page(await service.list_published(category=category, search=search), limit, cursor)
+    products, next_cursor = _page(await service.list_published(category=category, search=search, kind=kind), limit, cursor)
     photos = await service.photo_entries(products)
     return {
         "items": [product_response(p, [url for _fid, url in photos[p.id]]) for p in products],
@@ -89,13 +91,14 @@ async def list_products(
 async def list_shop_products(
     shop_id: str,
     category: str | None = Query(default=None),
+    kind: Literal["physical", "digital"] | None = Query(default=None),
     search: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=100, ge=1, le=100),
     cursor: str | None = Query(default=None),
     service: CatalogService = Depends(catalog_service),
 ):
     products, next_cursor = _page(
-        await service.list_published(shop_id=shop_id, category=category, search=search), limit, cursor,
+        await service.list_published(shop_id=shop_id, category=category, search=search, kind=kind), limit, cursor,
     )
     photos = await service.photo_entries(products)
     return {
