@@ -26,6 +26,9 @@ class ShopService:
         await self.repository.save(shop)
         return shop
 
+    async def list_all(self, query: str | None, status: str | None, limit: int, offset: int) -> list[Shop]:
+        return await self.repository.list_all(query, status, limit, offset)
+
     async def get_owned(self, shop_id: str, owner_id: str) -> Shop:
         shop = await self.repository.get(shop_id)
         if shop is None:

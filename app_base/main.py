@@ -29,6 +29,7 @@ from app_base.modules.observability.presentation.router import router as observa
 from app_base.modules.orders.presentation.router import router as orders_router
 from app_base.modules.orders.presentation.router import seller_router as seller_orders_router
 from app_base.modules.rewards.presentation.router import router as rewards_router
+from app_base.modules.shops.presentation.router import admin_router as shops_admin_router
 from app_base.modules.shops.presentation.router import router as shops_router
 from app_base.modules.support.presentation.router import router as support_router
 from app_base.modules.wallet.presentation.router import admin_router as wallet_admin_router
@@ -138,6 +139,7 @@ app.include_router(rewards_router)
 app.include_router(support_router)
 app.include_router(wallet_router)
 app.include_router(wallet_admin_router)
+app.include_router(shops_admin_router)
 app.include_router(webhooks_router)
 
 

@@ -207,6 +207,18 @@ Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/sell
 - Réponse : `items` (portefeuille avec `owner_id`, `updated_at`, `debt_minor`), la plus endettée d'abord ;
   `total_debt_minor` pour toutes les boutiques, pas seulement la page.
 
+### `GET /v1/admin/shop/shops`
+
+- Auth : admin, support ou service. Paramètres : `q` (cherche dans le nom, 120 caractères au plus), `status`
+  (`active` ou `suspended`, autre valeur : `422`), `limit` (1 à 100, défaut 50), `offset`.
+- Réponse : `{ "items": [{ "shop_id", "name", "status", "owner_id", "city" }] }`, triée par `shop_id`.
+
+### `GET /v1/admin/shop/shops/{shop_id}`
+
+- Auth : admin, support ou service.
+- Réponse : les mêmes champs plus `members` : `[{ "user_id", "role": "owner" }]`. Un seul propriétaire par boutique,
+  personne d'autre n'agit pour elle. Boutique inconnue : `404`.
+
 ## Catalogue et médias
 
 ### `GET /v1/catalog/categories`

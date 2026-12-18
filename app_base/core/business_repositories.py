@@ -71,6 +71,18 @@ class SqlShopRepository:
             result = await session.execute(select(ShopRecord).where(ShopRecord.owner_id == owner_id))
             return [Shop(**_load(row.payload)) for row in result.scalars()]
 
+    async def list_all(self, query: str | None, status: str | None, limit: int, offset: int) -> list[Shop]:
+        async with self.factory() as session:
+            statement = select(ShopRecord).order_by(ShopRecord.id)
+            if status is not None:
+                statement = statement.where(ShopRecord.status == status)
+            result = await session.execute(statement)
+            shops = [Shop(**_load(row.payload)) for row in result.scalars()]
+        needle = query.casefold().strip() if query else None
+        if needle:
+            shops = [shop for shop in shops if needle in shop.name.casefold()]
+        return shops[offset:offset + limit]
+
 
 class SqlProductRepository:
     def __init__(self, factory: async_sessionmaker[AsyncSession]):
