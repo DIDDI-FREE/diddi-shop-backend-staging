@@ -10,6 +10,7 @@ from app_base.core.errors import (
     OrderNotCancellableError,
 )
 from app_base.modules.claims.domain.entities import Claim, ClaimDecision, ClaimStatus
+from app_base.modules.delivery.domain.entities import DeliveryStatus
 
 SUPPORTED_REFUND_METHODS = {"wave", "mtn_momo", "orange_money"}
 logger = logging.getLogger("diddi_shop.finance")
@@ -42,7 +43,9 @@ class FinanceService:
         rewards: RewardsService | None = None,
         claim_window_hours: int = 72,
         wallet=None,
+        deliveries=None,
     ):
+        self.deliveries = deliveries  # our own record of the delivery, told when we cancel it
         self.orders = orders
         self.claims = claims
         self.financial = financial
@@ -201,6 +204,7 @@ class FinanceService:
                 await self.products.apply_stock(line["product_id"], line["quantity"], f"cancel:{order.id}:product:{line['product_id']}")
         if cancel_delivery and self.delivery and order.delivery_id:
             await self.delivery.cancel_delivery(order.delivery_id, f"shop:cancel-delivery:{order.id}:1")
+            await self._mark_delivery_cancelled(order.id)
         await self.orders.repository.save(order)
         if unpaid:
             state = await self._payment_state(order) if order.metadata.get("payment_intent_id") else "not_paid"
@@ -218,6 +222,16 @@ class FinanceService:
             await self.orders.repository.save(order)
             return await self._settle_if_succeeded(order, refund, order.total_minor)
         return order
+
+    async def _mark_delivery_cancelled(self, order_id: str) -> None:
+        """DiddiSend sends no event for a cancel we asked for: the buyer must not keep seeing a courier on the way."""
+        if self.deliveries is None:
+            return
+        projection = await self.deliveries.get_by_order(order_id)
+        if projection is not None and projection.status not in {DeliveryStatus.CANCELLED, DeliveryStatus.DELIVERED}:
+            projection.status = DeliveryStatus.CANCELLED
+            projection.dropoff_code = None
+            await self.deliveries.save(projection)
 
     async def expire_seller_confirmation(self, order_id: str) -> Order:
         return await self.cancel(order_id, "seller_unresponsive", actor="system")

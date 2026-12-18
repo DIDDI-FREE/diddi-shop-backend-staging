@@ -436,6 +436,8 @@ class CheckoutApplicationService:
                 checkout.payment = {**(checkout.payment or {}), "late_payment": True}
                 await self.checkouts.save(checkout)
                 return checkout
+            if checkout.status != CheckoutStatus.PAYMENT_SUCCEEDED:
+                await self._empty_bought_lines(checkout)
             checkout.status = CheckoutStatus.PAYMENT_SUCCEEDED
         elif event_type in {"payment.failed", "payment.cancelled"}:
             checkout.status = CheckoutStatus.PAYMENT_FAILED
@@ -446,6 +448,21 @@ class CheckoutApplicationService:
         checkout.payment_intent_id = payload.get("payment_intent_id", checkout.payment_intent_id)
         await self.checkouts.save(checkout)
         return checkout
+
+    async def _empty_bought_lines(self, checkout: Checkout) -> None:
+        """The buyer paid: what they bought leaves their cart, so they cannot pay twice for it.
+
+        Only on the first success of this checkout; a replayed callback must not remove what they put back since."""
+        bought: set[str] = set()
+        for order_id in checkout.order_ids:
+            order = await self.orders.get(order_id)
+            if order is not None:
+                bought.update(line["product_id"] for line in order.metadata.get("lines", []))
+        cart = await self.carts.get_or_create(checkout.customer_id)
+        kept = [line for line in cart.lines if line.product_id not in bought]
+        if len(kept) != len(cart.lines):
+            cart.lines = kept
+            await self.carts.save(cart)
 
     async def _orders_all_cancelled(self, checkout: Checkout) -> bool:
         orders = [await self.orders.get(order_id) for order_id in checkout.order_ids]
