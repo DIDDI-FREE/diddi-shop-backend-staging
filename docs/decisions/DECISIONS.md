@@ -1751,3 +1751,18 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
   anciennes entrées d'historique ne sont pas réécrites.
 - Source : équipe application ; Demandeur ; Agent.
 - Impact : `modules/cart`, `modules/checkout`, `modules/catalog`, `modules/finance`, `core/errors.py`. Aucune migration.
+
+## D-122 — Le panier se vide à l'achat ; une livraison annulée par Shop s'affiche annulée (tickets 653 et 604)
+
+- Date : 2026-12-18
+- Phase / sous-lot : correction
+- Décision : (1) au premier `payment.succeeded` d'un checkout, les produits achetés sortent du panier de l'acheteur
+  (les autres lignes restent ; un paiement échoué ne touche pas au panier ; un rappel rejoué ne retire pas ce que
+  l'acheteur a remis depuis) ; (2) quand Shop annule la livraison chez DiddiSend, sa propre fiche passe à `cancelled` et
+  perd le code de remise, sans attendre un événement que DiddiSend n'envoie pas.
+- Pourquoi : `CartRepository.clear()` n'était appelé nulle part, l'acheteur pouvait payer deux fois ; la fiche restait
+  `requested` avec son code, donc l'acheteur et le support voyaient un coursier en route.
+- Limites assumées : le statut `assigned` n'apparaît toujours pas si DiddiSend n'envoie pas l'événement (ticket 604,
+  dernière remarque) : à vérifier chez DiddiSend.
+- Source : testeur (tickets 653 et 604) ; Agent.
+- Impact : `modules/checkout`, `modules/finance`, `core/lifespan.py`. Aucune migration.
