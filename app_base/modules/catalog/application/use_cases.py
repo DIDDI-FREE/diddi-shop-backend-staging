@@ -2,7 +2,7 @@ import asyncio
 import logging
 from uuid import uuid4
 
-from app_base.core.errors import ConflictError, ForbiddenError, NotFoundError
+from app_base.core.errors import ConflictError, DigitalDisabledError, ForbiddenError, NotFoundError
 from app_base.modules.catalog.domain.entities import (
     ALLOWED_PRODUCT_IMAGE_MIME_TYPES,
     MAX_PENDING_PHOTO_UPLOADS,
@@ -44,7 +44,7 @@ class CatalogService:
             raise ConflictError("suspended shop cannot publish products")
         if kind == ProductKind.DIGITAL:
             if not self.digital_enabled:
-                raise ConflictError("digital products are not available")
+                raise DigitalDisabledError("digital products are not available")
             stock = 0  # no stock: and until the purchase flow exists, nothing can be added to a cart
         if stock is None:
             raise ValueError("a physical product needs a stock")
@@ -74,6 +74,8 @@ class CatalogService:
             raise ForbiddenError("product ownership invalid")
         if product.status not in {ProductStatus.DRAFT, ProductStatus.PAUSED}:
             raise ConflictError("only draft or paused products can be published")
+        if product.kind == ProductKind.DIGITAL and not self.digital_enabled:
+            raise DigitalDisabledError("digital products are not available")
         if product.kind == ProductKind.DIGITAL and not product.document_file_id:
             raise ConflictError("a digital product needs its document before publication")
         product.status = ProductStatus.PUBLISHED

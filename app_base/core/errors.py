@@ -82,3 +82,15 @@ class ClaimWindowExpiredError(DiddiShopError):
 
 class ClaimAlreadyOpenError(DiddiShopError):
     code = "CLAIM_ALREADY_OPEN"
+
+
+class AlreadyOwnedError(ConflictError):
+    code = "ALREADY_OWNED"
+
+
+class DigitalDisabledError(ConflictError):
+    code = "DIGITAL_DISABLED"
+
+
+class PdfUnreadableError(ConflictError):
+    code = "PDF_UNREADABLE"

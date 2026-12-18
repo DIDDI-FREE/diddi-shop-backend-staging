@@ -84,6 +84,8 @@ class CartLineResponse(BaseModel):
     title: str
     unit_price_minor: XofAmount = Field(ge=0)
     line_total_minor: XofAmount = Field(ge=0)
+    kind: Literal["physical", "digital"] = "physical"
+    page_count: int | None = None
 
 
 class CartShopSubtotalResponse(BaseModel):

@@ -400,6 +400,11 @@ sans effet.
 
 ### `POST /v1/cart/lines`
 
+- Chaque ligne de `CartResponse` porte `kind` (`physical` ou `digital`) et `page_count` (`null` pour un article physique).
+- Produit digital déjà au panier : `200`, panier inchangé. Déjà acheté : `409 ALREADY_OWNED`.
+- Produits digitaux désactivés : `409 DIGITAL_DISABLED` (ajout, devis, checkout, création, document et publication).
+  La bibliothèque et le lecteur restent ouverts pour ce qui a déjà été payé. La fusion répond `unavailable`.
+
 - Auth : `JWT`.
 - Corps : `{ "product_id": string, "quantity": integer }` avec `quantity > 0`.
 - Le produit doit exister, être `published` et disponible.

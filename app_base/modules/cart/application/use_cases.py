@@ -1,5 +1,11 @@
 
-from app_base.core.errors import ConflictError, InsufficientStockError, NotFoundError
+from app_base.core.errors import (
+    AlreadyOwnedError,
+    ConflictError,
+    DigitalDisabledError,
+    InsufficientStockError,
+    NotFoundError,
+)
 from app_base.modules.cart.domain.entities import Cart, CartLine, CartRepository
 from app_base.modules.catalog.domain.entities import ProductKind, ProductRepository
 from app_base.modules.library.domain.entities import EntitlementRepository
@@ -7,11 +13,13 @@ from app_base.modules.library.domain.entities import EntitlementRepository
 
 class CartService:
     def __init__(
-        self, repository: CartRepository, products: ProductRepository, library: EntitlementRepository | None = None
+        self, repository: CartRepository, products: ProductRepository, library: EntitlementRepository | None = None,
+        *, digital_enabled: bool = True,
     ):
         self.repository = repository
         self.products = products
         self.library = library
+        self.digital_enabled = digital_enabled
 
     async def get(self, customer_id: str) -> Cart:
         return await self.repository.get_or_create(customer_id)
@@ -30,6 +38,8 @@ class CartService:
                 "shop_id": line.shop_id,
                 "quantity": line.quantity,
                 "title": product.title,
+                "kind": product.kind.value,
+                "page_count": product.document_pages,
                 "unit_price_minor": product.price_minor,
                 "line_total_minor": line_total,
             })
@@ -55,7 +65,9 @@ class CartService:
             if product is None:
                 issues.append({"product_id": product_id, "reason": "not_found"})
                 continue
-            if product.status.value != "published":
+            if product.status.value != "published" or (
+                product.kind == ProductKind.DIGITAL and not self.digital_enabled
+            ):
                 issues.append({"product_id": product_id, "reason": "unavailable"})
                 continue
             existing = next((line for line in cart.lines if line.product_id == product_id), None)
@@ -92,8 +104,10 @@ class CartService:
         cart = await self.get(customer_id)
         if product.kind == ProductKind.DIGITAL:
             # Bought once, whatever the number asked: nothing to count, nothing to run out of.
+            if not self.digital_enabled:
+                raise DigitalDisabledError("digital products are not available")
             if self.library is not None and await self.library.owns(customer_id, product_id):
-                raise ConflictError("you already own this product")
+                raise AlreadyOwnedError("you already own this product")
             if not any(line.product_id == product_id for line in cart.lines):
                 cart.lines.append(CartLine(product.id, product.shop_id, 1))
                 await self.repository.save(cart)

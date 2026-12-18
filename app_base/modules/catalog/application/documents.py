@@ -2,7 +2,7 @@
 
 from hashlib import sha256
 
-from app_base.core.errors import ConflictError, ForbiddenError
+from app_base.core.errors import ConflictError, DigitalDisabledError, ForbiddenError, PdfUnreadableError
 from app_base.modules.catalog.application.file_ports import DocumentFilePort, DocumentInspector
 from app_base.modules.catalog.application.use_cases import CatalogService
 from app_base.modules.catalog.domain.entities import (
@@ -55,7 +55,7 @@ class DigitalDocumentService:
             raise ConflictError("the document is larger than 20 MB")
         pages = await self.inspector.page_count(content) if content.startswith(b"%PDF-") else None
         if not pages:
-            raise ConflictError("the file is not a readable PDF without password or protection")
+            raise PdfUnreadableError("the file is not a readable PDF without password or protection")
         if pages > MAX_DOCUMENT_PAGES:
             raise ConflictError(f"a document cannot have more than {MAX_DOCUMENT_PAGES} pages")
         # The previous file is kept in DiddiFiles: buyers will keep the version they bought.
@@ -69,7 +69,7 @@ class DigitalDocumentService:
 
     async def _owned(self, owner_id: str, product_id: str) -> Product:
         if not self.enabled:
-            raise ConflictError("digital products are not available")
+            raise DigitalDisabledError("digital products are not available")
         product = await self.catalog.get(product_id)
         shop = await self.catalog.shops.get(product.shop_id)
         if shop is None or shop.owner_id != owner_id:
