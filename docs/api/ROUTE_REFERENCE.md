@@ -253,7 +253,7 @@ Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/sell
 ### `GET /v1/catalog/products`
 
 - Auth : aucune.
-- Query optionnelle : `category`, `search` (maximum 120 caractères), `limit`
+- Query optionnelle : `category`, `kind` (`physical` ou `digital`, autre valeur : `422`), `search` (maximum 120 caractères), `limit`
   (1 à 100, défaut 100) et `cursor` (opaque, issu de `next_cursor`).
 - Réponse : `{ "items": [ProductResponse], "next_cursor": string | null }` avec
   produits publiés, triés par `id`. `next_cursor` est `null` à la dernière page ;
@@ -262,7 +262,7 @@ Toutes ces routes : `JWT vendeur` propriétaire de `shop_id`, préfixe `/v1/sell
 ### `GET /v1/catalog/shops/{shop_id}/products`
 
 - Auth : aucune.
-- Query optionnelle : `category`, `search` (maximum 120 caractères), `limit`
+- Query optionnelle : `category`, `kind` (comme ci-dessus), `search` (maximum 120 caractères), `limit`
   et `cursor` comme ci-dessus.
 - Réponse : `{ "items": [ProductResponse], "next_cursor": string | null }` avec
   produits publiés de la boutique.

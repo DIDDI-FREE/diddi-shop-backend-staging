@@ -125,8 +125,12 @@ class CatalogService:
         shop_id: str | None = None,
         category: str | None = None,
         search: str | None = None,
+        kind: str | None = None,
     ) -> list[Product]:
-        return await self.repository.list_published(shop_id, category, search)
+        products = await self.repository.list_published(shop_id, category, search)
+        if kind is None:
+            return products
+        return [product for product in products if product.kind.value == kind]
 
     async def list_for_shop(self, shop_id: str, owner_id: str | None = None) -> list[Product]:
         if owner_id is not None:

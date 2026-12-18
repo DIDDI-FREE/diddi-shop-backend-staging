@@ -60,3 +60,14 @@ async def test_an_unreadable_pdf_has_its_own_code():
     catalog, documents, _products, _files = await _setup(b"%PDF-not really")
     with pytest.raises(PdfUnreadableError):
         await _attach(documents, await _digital(catalog))
+
+
+@pytest.mark.asyncio
+async def test_the_catalog_can_be_filtered_by_kind():
+    catalog, _products, digital = await _published()
+    physical = await catalog.create("seller-1", "s1", "Chaise", "", 5000, 3, "books", [])
+    await catalog.publish("seller-1", physical.id)
+    ids = lambda items: {p.id for p in items}  # noqa: E731
+    assert ids(await catalog.list_published(kind="digital")) == {digital.id}
+    assert ids(await catalog.list_published(kind="physical")) == {physical.id}
+    assert ids(await catalog.list_published()) == {digital.id, physical.id}
