@@ -1752,6 +1752,20 @@ Les décisions agent à valider sont conservées explicitement dans cette sectio
 - Source : équipe application ; Demandeur ; Agent.
 - Impact : `modules/cart`, `modules/checkout`, `modules/catalog`, `modules/finance`, `core/errors.py`. Aucune migration.
 
+## D-123 — Routes opérateur : liste des boutiques et fiche d'une boutique (ticket 670)
+
+- Date : 2026-12-18
+- Phase / sous-lot : back-office, fiche boutique
+- Décision : `GET /v1/admin/shop/shops` (`q`, `status`, `limit`, `offset`) et `GET /v1/admin/shop/shops/{shop_id}` donnent
+  `shop_id`, `name`, `status`, `owner_id`, `city` ; la fiche ajoute `members`. Shop ne connaît qu'un propriétaire par
+  boutique, donc `members` contient un seul élément, le propriétaire (`role: owner`). Pas de date de création : Shop ne
+  la garde pas, et ajouter la colonne demanderait une migration qui laisserait les boutiques existantes vides.
+- Pourquoi : DiddiAdmin retrouve lui-même le nom et le téléphone à partir de l'identifiant (DiddiFreeID) ; Shop ne
+  donne que les identifiants.
+- Limites assumées : le filtre par nom et le découpage se font après lecture, comme le catalogue (à passer en SQL après
+  le MVP). Comme les autres routes admin, la route vérifie le type d'acteur (admin, support, service), pas un scope.
+- Source : DiddiAdmin (ticket 670) ; Agent.
+- Impact : `modules/shops`, `core/business_repositories.py`, `main.py`. Aucune migration.
 ## D-122 — Le panier se vide à l'achat ; une livraison annulée par Shop s'affiche annulée (tickets 653 et 604)
 
 - Date : 2026-12-18
