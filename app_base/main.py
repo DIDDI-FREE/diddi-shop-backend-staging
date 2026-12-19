@@ -54,7 +54,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Idempotency-Replayed"],
+    expose_headers=["Idempotency-Replayed", "X-Request-ID", "X-Correlation-ID"],
 )
 
 
